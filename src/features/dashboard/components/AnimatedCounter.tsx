@@ -1,6 +1,19 @@
 import { animate } from 'framer-motion'
 import { useEffect, useRef } from 'react'
 
+/**
+ * « 24 800 » à la française. Intl sépare les milliers par une espace fine
+ * (U+202F) que les polices d'affichage n'ont pas toujours : le navigateur la
+ * dessine alors avec une autre police et les chiffres se décalent. On met une
+ * espace insécable classique, qui ne coupe pas non plus le nombre en fin de ligne.
+ */
+function frNumber(n: number, decimals: number): string {
+  return new Intl.NumberFormat('fr-FR', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(n).replace(/[\u202f\u00a0 ]/g, '\u00a0')
+}
+
 type Props = {
   /** Valeur cible (number). */
   value: number
@@ -44,12 +57,7 @@ export function AnimatedCounter({
     const node = ref.current
     if (!node) return
 
-    const fmt = format ?? ((n: number) => {
-      return new Intl.NumberFormat('fr-FR', {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals,
-      }).format(n)
-    })
+    const fmt = format ?? ((n: number) => frNumber(n, decimals))
 
     const controls = animate(0, value, {
       duration,
@@ -65,11 +73,7 @@ export function AnimatedCounter({
   }, [value, duration, delay, format, prefix, suffix, decimals])
 
   // Initial render : valeur formatée sans animation pour SSR / fallback
-  const initialText = `${prefix}${(format ?? ((n: number) =>
-    new Intl.NumberFormat('fr-FR', {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals,
-    }).format(n)))(0)}${suffix}`
+  const initialText = `${prefix}${(format ?? ((n: number) => frNumber(n, decimals)))(0)}${suffix}`
 
   return <span ref={ref} className={className}>{initialText}</span>
 }

@@ -41,7 +41,7 @@ export function HeroStats({ stats }: Props) {
       <div>
         <div className="b-hs-lbl">CA encaissé · {capitalize(currentMonthLabel)}</div>
         <div className="b-hs-val">
-          <AnimatedCounter value={stats.caEncaisseMonth} duration={1.1} suffix=" €" />
+          <AnimatedCounter value={stats.caEncaisseMonth} duration={1.1} suffix={'\u00a0€'} />
         </div>
         {!hasNoEvolution ? (
           <div
@@ -81,15 +81,12 @@ export function HeroStats({ stats }: Props) {
         >
           <div className="b-hs-lbl">À facturer</div>
           <div className="b-hs-val">
-            <AnimatedCounter
-              value={stats.visitsToInvoice}
-              duration={0.9}
-              delay={0.05}
-              suffix={stats.visitsToInvoice > 1 ? ' visites' : ' visite'}
-            />
+            <AnimatedCounter value={stats.visitsToInvoice} duration={0.9} delay={0.05} />
           </div>
           <div className={`b-hs-sub${stats.visitsToInvoice === 0 ? ' ok' : ''}`}>
-            {stats.visitsToInvoice === 0 ? '✓ Tout est facturé' : 'Terminées, sans facture'}
+            {stats.visitsToInvoice === 0
+              ? '✓ Tout est facturé'
+              : `${stats.visitsToInvoice > 1 ? 'Visites terminées' : 'Visite terminée'}, sans facture`}
           </div>
         </Link>
       </div>
@@ -101,7 +98,7 @@ export function HeroStats({ stats }: Props) {
           className="b-hs-val"
           style={{ color: stats.caEnRetard > 0 ? 'var(--red)' : 'var(--grn)' }}
         >
-          <AnimatedCounter value={stats.caEnRetard} duration={0.9} delay={0.1} suffix=" €" />
+          <AnimatedCounter value={stats.caEnRetard} duration={0.9} delay={0.1} suffix={'\u00a0€'} />
         </div>
         <div className={`b-hs-sub${stats.caEnRetard === 0 ? ' ok' : ''}`}>
           {stats.caEnRetard === 0 ? '✓ Aucun retard' : 'Factures en retard'}
@@ -117,7 +114,7 @@ export function HeroStats({ stats }: Props) {
             duration={0.9}
             delay={0.15}
             decimals={0}
-            suffix=" %"
+            suffix={'\u00a0%'}
           />
         </div>
         <div className="b-hs-sub">{stats.acceptanceTotal} devis · 90 jours</div>

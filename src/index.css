@@ -3061,8 +3061,10 @@ h1, h2, h3, h4, h5, h6 {
   }
   .b-hs-val {
     font-family: 'Syne', sans-serif;
-    font-size: 48px; font-weight: 800;
+    /* Taille qui suit la largeur de l'écran : « 24 800 € » tient sur une ligne */
+    font-size: clamp(30px, 2.8vw, 44px); font-weight: 800;
     letter-spacing: -2px; line-height: 1; color: var(--ink);
+    white-space: nowrap;
   }
   .b-hs-val sup {
     font-size: 24px; font-weight: 600; color: var(--ink2);
@@ -3074,7 +3076,7 @@ h1, h2, h3, h4, h5, h6 {
   }
   .b-hs-side { border-left: 1px solid var(--b-brd-soft); padding-left: 36px; }
   .b-hs-side:first-of-type { border-left: none; padding-left: 0; }
-  .b-hs-side .b-hs-val { font-size: 30px; letter-spacing: -1px; }
+  .b-hs-side .b-hs-val { font-size: clamp(22px, 2vw, 30px); letter-spacing: -1px; }
   .b-hs-sub { font-size: 12px; color: var(--ink2); margin-top: 6px; }
   .b-hs-sub.ok { color: var(--grn); }
 
