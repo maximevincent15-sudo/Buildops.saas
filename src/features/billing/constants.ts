@@ -53,7 +53,7 @@ export const PLAN_OFFERS: PlanOffer[] = [
       'Portail client',
       'Import de vos fichiers Excel en libre-service',
       'Support email',
-      'Hébergement UE, export de vos données à tout moment',
+      'Données hébergées en France, export de vos données à tout moment',
     ],
     accent: false,
   },
