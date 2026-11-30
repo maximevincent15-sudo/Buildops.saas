@@ -30,6 +30,40 @@ export type PublicRegistryRow = {
  * Cette fonction fonctionne SANS authentification (RPC SECURITY DEFINER).
  * Retourne null si le token est invalide ou si le site n'a aucun équipement.
  */
+/** Entreprise de maintenance affichée en tête du registre public. */
+export type PublicRegistryMaintainer = {
+  name: string
+  phone: string | null
+  email: string | null
+  logoUrl: string | null
+}
+
+/**
+ * Coordonnées de l'entreprise de maintenance du site (RPC
+ * get_public_registry_maintainer, migration 20261130170000), sans
+ * authentification. Retourne null en cas d'erreur : la page du registre
+ * s'affiche alors sans ce bloc.
+ */
+export async function fetchPublicRegistryMaintainer(
+  token: string,
+): Promise<PublicRegistryMaintainer | null> {
+  const { data, error } = await supabase.rpc('get_public_registry_maintainer', { token })
+  if (error || !Array.isArray(data) || data.length === 0) return null
+  const row = data[0] as {
+    maintainer_name: string | null
+    maintainer_phone: string | null
+    maintainer_email: string | null
+    maintainer_logo_url: string | null
+  }
+  if (!row.maintainer_name) return null
+  return {
+    name: row.maintainer_name,
+    phone: row.maintainer_phone?.trim() || null,
+    email: row.maintainer_email?.trim() || null,
+    logoUrl: row.maintainer_logo_url?.trim() || null,
+  }
+}
+
 export async function fetchPublicRegistry(
   token: string,
 ): Promise<PublicRegistryRow[] | null> {

@@ -1,8 +1,8 @@
-import { Boxes } from 'lucide-react'
+import { Boxes, Mail, Phone } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { fetchPublicRegistry } from '../features/equipment/publicApi'
-import type { PublicRegistryRow } from '../features/equipment/publicApi'
+import { fetchPublicRegistry, fetchPublicRegistryMaintainer } from '../features/equipment/publicApi'
+import type { PublicRegistryMaintainer, PublicRegistryRow } from '../features/equipment/publicApi'
 import {
   EQUIPMENT_FAMILY_LABELS,
   NEVER_CHECKED_HINT,
@@ -35,11 +35,19 @@ function formatDate(d: string | null): string {
   }
 }
 
+/** Numéro français à 10 chiffres affiché par paires (06 12 34 56 78) ; sinon tel que saisi */
+function formatPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '')
+  return /^0\d{9}$/.test(digits) ? digits.replace(/(\d{2})(?=\d)/g, '$1\u00a0') : phone
+}
+
 export function PublicRegistryPage() {
   const { token } = useParams<{ token: string }>()
   const [rows, setRows] = useState<PublicRegistryRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [maintainer, setMaintainer] = useState<PublicRegistryMaintainer | null>(null)
+  const [logoFailed, setLogoFailed] = useState(false)
 
   useEffect(() => {
     if (!token) {
@@ -60,6 +68,8 @@ export function PublicRegistryPage() {
         setError(e instanceof Error ? e.message : 'Erreur de chargement')
       })
       .finally(() => setLoading(false))
+    // Entreprise de maintenance : bloc facultatif, n'empêche jamais l'affichage du registre
+    fetchPublicRegistryMaintainer(token).then(setMaintainer).catch(() => setMaintainer(null))
   }, [token])
 
   const meta = rows[0]
@@ -76,6 +86,15 @@ export function PublicRegistryPage() {
       else c.other++
     }
     return c
+  }, [units])
+
+  // Date du dernier contrôle enregistré sur le site (et non la date du jour)
+  const lastCheck = useMemo(() => {
+    let max: string | null = null
+    for (const u of units) {
+      if (u.unit_last_check_date && (!max || u.unit_last_check_date > max)) max = u.unit_last_check_date
+    }
+    return max
   }, [units])
 
   // Familles
@@ -112,32 +131,72 @@ export function PublicRegistryPage() {
   return (
     <div style={pageStyle}>
       <div style={{ maxWidth: 980, margin: '0 auto', padding: '24px 20px' }}>
-        {/* Header Firovia — logo officiel */}
+        {/* En-tête : l'entreprise de maintenance (Firovia seulement à défaut) */}
         <div style={brandHeaderStyle}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <img
-              src="/firovia-logo.png"
-              alt="Firovia"
-              style={{ height: 36, width: 'auto', display: 'block' }}
-            />
-            <div style={{ borderLeft: '1px solid #E6E8EC', paddingLeft: 12, height: 32, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-              <div style={{ fontSize: 12, color: '#5A6070', lineHeight: 1.3 }}>
-                Registre équipements partageable
-              </div>
-              <div style={{ fontSize: 11, color: '#9AA0AE', lineHeight: 1.3 }}>
-                Maintenance sécurité incendie
+          {maintainer ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+              {maintainer.logoUrl && !logoFailed && (
+                <img
+                  src={maintainer.logoUrl}
+                  alt={maintainer.name}
+                  onError={() => setLogoFailed(true)}
+                  style={{ height: 44, width: 'auto', maxWidth: 140, objectFit: 'contain', display: 'block' }}
+                />
+              )}
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 11, color: '#9AA0AE', textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 700 }}>
+                  Entreprise de maintenance
+                </div>
+                <div style={{ fontSize: 17, fontWeight: 800, color: '#1C2130', lineHeight: 1.25 }}>
+                  {maintainer.name}
+                </div>
+                {(maintainer.phone || maintainer.email) && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', marginTop: 4 }}>
+                    {maintainer.phone && (
+                      <a href={`tel:${maintainer.phone.replace(/[^\d+]/g, '')}`} style={contactLinkStyle}>
+                        <Phone size={13} strokeWidth={2.2} />
+                        {formatPhone(maintainer.phone)}
+                      </a>
+                    )}
+                    {maintainer.email && (
+                      <a href={`mailto:${maintainer.email}`} style={contactLinkStyle}>
+                        <Mail size={13} strokeWidth={2.2} />
+                        {maintainer.email}
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
-          </div>
-          <div style={{ fontSize: 11, color: '#5A6070', textAlign: 'right' }}>
-            Registre à jour au {new Date().toLocaleDateString('fr-FR')}
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <img
+                src="/firovia-logo.png"
+                alt="Firovia"
+                style={{ height: 36, width: 'auto', display: 'block' }}
+              />
+              <div style={{ borderLeft: '1px solid #E6E8EC', paddingLeft: 12, height: 32, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                <div style={{ fontSize: 12, color: '#5A6070', lineHeight: 1.3 }}>
+                  Suivi des équipements
+                </div>
+                <div style={{ fontSize: 11, color: '#9AA0AE', lineHeight: 1.3 }}>
+                  Maintenance sécurité incendie
+                </div>
+              </div>
+            </div>
+          )}
+          <div style={{ fontSize: 12, color: '#5A6070', textAlign: 'right', marginLeft: 'auto' }}>
+            <div style={{ fontSize: 11, color: '#9AA0AE' }}>Dernier contrôle</div>
+            <div style={{ fontWeight: 700, color: '#1C2130' }}>
+              {lastCheck ? formatDate(lastCheck) : 'Aucun pour l\u2019instant'}
+            </div>
           </div>
         </div>
 
         {/* Site */}
         <div style={siteHeaderStyle}>
           <h1 style={{ margin: 0, fontSize: 24, color: '#1C2130', letterSpacing: '-.02em' }}>
-            Registre du site — {meta?.site_name}
+            Suivi des équipements — {meta?.site_name}
           </h1>
           <p style={{ margin: '6px 0 0', color: '#5A6070', fontSize: 14 }}>
             Client : <strong style={{ color: '#1C2130' }}>{meta?.client_name}</strong>
@@ -180,7 +239,7 @@ export function PublicRegistryPage() {
               Inventaire nominatif ({units.length} équipements)
             </div>
             <div style={{ fontSize: 12, color: '#5A6070', marginTop: 2 }}>
-              Registre à jour · Généré avec Firovia
+              Mis à jour à chaque visite de maintenance
             </div>
           </div>
 
@@ -241,16 +300,16 @@ export function PublicRegistryPage() {
           </div>
         </div>
 
-        {/* Footer eIDAS */}
+        {/* Pied de page : ce que cette liste est, et ce qu'elle n'est pas */}
         <div style={footerStyle}>
           <p style={{ margin: 0 }}>
-            <strong style={{ color: '#3A4E7A' }}>Registre scellé par Firovia.</strong> Ce document
-            est généré automatiquement à partir des données de maintenance saisies par le
-            prestataire. Il est destiné à être présenté à la commission de sécurité en cas
-            de contrôle.
+            Cette liste est tenue à jour par{' '}
+            <strong style={{ color: '#3A4E7A' }}>{maintainer?.name ?? "l'entreprise de maintenance"}</strong>{' '}
+            à chaque visite. Elle complète le registre de sécurité de l'établissement, elle ne le
+            remplace pas.
           </p>
           <p style={{ margin: '8px 0 0', fontSize: 11, color: '#8A94A8' }}>
-            Powered by Firovia — <a href="https://firovia.fr" style={{ color: '#3A5CA8', textDecoration: 'none' }}>firovia.fr</a>
+            Généré avec Firovia — <a href="https://firovia.fr" style={{ color: '#3A5CA8', textDecoration: 'none' }}>firovia.fr</a>
           </p>
         </div>
       </div>
@@ -308,11 +367,24 @@ const brandHeaderStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
+  flexWrap: 'wrap',
+  gap: 12,
   padding: '14px 18px',
   background: '#fff',
   borderRadius: 10,
   boxShadow: '0 1px 3px rgba(20,30,50,.04)',
   marginBottom: 20,
+}
+
+const contactLinkStyle: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 5,
+  fontSize: 13,
+  fontWeight: 600,
+  color: '#3A5CA8',
+  textDecoration: 'none',
+  overflowWrap: 'anywhere',
 }
 
 const siteHeaderStyle: React.CSSProperties = {
