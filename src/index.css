@@ -34,6 +34,10 @@ html {
 
 body {
   font-family: 'DM Sans', sans-serif;
+  /* Chiffres alignés sur la ligne : Syne dessine par défaut des chiffres « à
+     l'ancienne » (1 et 2 petits, 4 et 7 qui descendent), illisibles dans les
+     montants et les compteurs. Hérité par tous les éléments. */
+  font-variant-numeric: lining-nums;
   background: var(--bg);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
