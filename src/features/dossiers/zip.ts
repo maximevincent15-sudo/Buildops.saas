@@ -2,6 +2,7 @@ import { format } from 'date-fns'
 import { listEquipmentUnits, listZones } from '../equipment/api'
 import { unitRepere, unitTypeLine } from '../equipment/identification'
 import { EQUIPMENT_FAMILY_LABELS } from '../equipment/schemas'
+import { technicianLabel } from '../planning/schemas'
 import { QUOTE_STATUS_LABEL } from '../devis/constants'
 import type { QuoteStatus } from '../devis/constants'
 import { INVOICE_STATUS_LABEL } from '../factures/constants'
@@ -102,18 +103,19 @@ export async function exportDossierZip(
     ])),
     [30, 34, 10, 16, 30, 22, 14, 8, 16, 50])
 
-  sheet('Visites', ['Date', 'Référence', 'Site', 'Équipements', 'Statut', 'Technicien', 'Résultat', 'Rapport PDF'],
+  sheet('Visites', ['Date', 'Référence', 'Site', 'Équipements', 'Statut', 'Technicien(s)', 'Résultat', 'Rapport PDF'],
     dossier.visits.map(({ intervention: i, report: r }) => [
       frDate(i.scheduled_date ?? i.created_at),
       i.reference,
       i.site_name,
       formatEquipmentTypes(i.equipment_types),
       INTERVENTION_STATUSES[i.status as InterventionStatus] ?? i.status,
-      i.technician_name,
+      // Binôme : « Karim Benali + Julien Moreau »
+      technicianLabel(i),
       !r?.completed_at ? (i.status === 'terminee' ? 'Historique importé' : '') : r.is_conform === true ? 'Conforme' : r.is_conform === false ? `Non conforme (${r.anomaly_count ?? 0} anomalie(s))` : 'Incomplet',
       r?.pdf_url ? 'oui' : '',
     ]),
-    [12, 12, 34, 30, 14, 20, 26, 12])
+    [12, 12, 34, 30, 14, 30, 26, 12])
 
   sheet('Devis et factures', ['Type', 'Référence', 'Date', 'Statut', 'Total TTC', 'Réglé'],
     [

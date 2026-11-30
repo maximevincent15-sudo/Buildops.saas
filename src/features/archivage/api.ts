@@ -50,7 +50,7 @@ export async function listArchivedDocuments(): Promise<ArchivedDocument[]> {
         id, intervention_id, completed_at, pdf_url, created_at, observations,
         intervention:interventions (
           id, reference, client_name, client_id, site_name, status, address,
-          chantier_address, chantier_postal_code, chantier_city, technician_name, notes, recommendations
+          chantier_address, chantier_postal_code, chantier_city, technician_name, co_technician_name, notes, recommendations
         )
       `)
       .not('completed_at', 'is', null)
@@ -76,6 +76,7 @@ export async function listArchivedDocuments(): Promise<ArchivedDocument[]> {
           chantier_postal_code: string | null
           chantier_city: string | null
           technician_name: string | null
+          co_technician_name?: string | null
           notes: string | null
           recommendations: string | null
         } | null
@@ -95,7 +96,7 @@ export async function listArchivedDocuments(): Promise<ArchivedDocument[]> {
           status: 'finalisé',
           search_text: joinText([
             interv.address, interv.chantier_address, interv.chantier_postal_code, interv.chantier_city,
-            interv.technician_name, interv.notes, interv.recommendations, r.observations,
+            interv.technician_name, interv.co_technician_name, interv.notes, interv.recommendations, r.observations,
           ]),
         })
       }

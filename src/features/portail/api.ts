@@ -117,6 +117,8 @@ export type PortalReport = {
   pdf_url: string | null
   scheduled_date: string | null
   technician_name: string | null
+  /** Équipier (binôme), absent tant que la migration 20261130120000 n'est pas appliquée */
+  co_technician_name?: string | null
   checklist: Array<{ id: string; value: 'ok' | 'nok' | 'na' | null }>
   /** Conformité figée à la finalisation (absente pour les anciens rapports) */
   is_conform?: boolean | null
@@ -184,6 +186,8 @@ export type PortalUpcoming = {
   equipment_types: string[] | null
   scheduled_date: string | null
   technician_name: string | null
+  /** Équipier (binôme), absent tant que la migration 20261130120000 n'est pas appliquée */
+  co_technician_name?: string | null
   status: string
 }
 

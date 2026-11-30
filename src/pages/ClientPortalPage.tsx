@@ -35,6 +35,7 @@ import {
   formatEquipmentTypesShort,
 } from '../shared/constants/interventions'
 import type { EquipmentType } from '../shared/constants/interventions'
+import { technicianLabel } from '../features/planning/schemas'
 
 type Tab = 'reports' | 'invoices' | 'contracts' | 'upcoming' | 'request'
 
@@ -244,7 +245,7 @@ function ReportsTab({ token }: { token: string }) {
               <div className="portal-card-meta">
                 {formatDateLong(r.completed_at ?? r.scheduled_date)}
                 {r.site_name && <> · {r.site_name}</>}
-                {r.technician_name && <> · {r.technician_name}</>}
+                {technicianLabel(r) && <> · {technicianLabel(r)}</>}
               </div>
               <div className="portal-card-status">
                 {isConform ? (
@@ -471,7 +472,7 @@ function UpcomingTab({ token }: { token: string }) {
                 <span className="text-ink-3">À planifier</span>
               )}
               {i.site_name && <> · {i.site_name}</>}
-              {i.technician_name && <> · {i.technician_name}</>}
+              {technicianLabel(i) && <> · {technicianLabel(i)}</>}
             </div>
           </div>
           <div className="portal-card-status">

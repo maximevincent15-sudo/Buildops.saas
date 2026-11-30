@@ -1,4 +1,5 @@
 import { supabase } from '../../shared/lib/supabase'
+import { technicianLabel } from '../planning/schemas'
 
 /** Un événement réel de l'activité de l'entreprise (tableau de bord) */
 export type ActivityEvent = {
@@ -26,12 +27,14 @@ export async function fetchRecentActivity(opts: { quotes: boolean; invoices: boo
     (async () => {
       const { data } = await supabase
         .from('interventions')
-        .select('reference, client_name, site_name, technician_name, started_at')
+        .select('reference, client_name, site_name, technician_name, co_technician_name, started_at')
         .not('started_at', 'is', null)
         .order('started_at', { ascending: false })
         .limit(PER_SOURCE)
       return ((data ?? []) as Row[]).map((r) => ({
-        at: String(r.started_at), kind: 'started' as const, actor: str(r.technician_name),
+        at: String(r.started_at), kind: 'started' as const,
+        // Binôme : « Karim Benali + Julien Moreau »
+        actor: technicianLabel({ technician_name: str(r.technician_name), co_technician_name: str(r.co_technician_name) }),
         subject: str(r.site_name) ?? str(r.client_name) ?? String(r.reference ?? ''),
       }))
     })(),
@@ -39,7 +42,7 @@ export async function fetchRecentActivity(opts: { quotes: boolean; invoices: boo
     (async () => {
       const { data } = await supabase
         .from('reports')
-        .select('completed_at, is_conform, anomaly_count, signed_by_name, intervention:interventions(reference, client_name, site_name, technician_name)')
+        .select('completed_at, is_conform, anomaly_count, signed_by_name, intervention:interventions(reference, client_name, site_name, technician_name, co_technician_name)')
         .not('completed_at', 'is', null)
         .order('completed_at', { ascending: false })
         .limit(PER_SOURCE)
@@ -47,7 +50,8 @@ export async function fetchRecentActivity(opts: { quotes: boolean; invoices: boo
         const i = (r.intervention ?? {}) as Row
         const anomalies = num(r.anomaly_count) ?? 0
         return {
-          at: String(r.completed_at), kind: 'report' as const, actor: str(i.technician_name),
+          at: String(r.completed_at), kind: 'report' as const,
+          actor: technicianLabel({ technician_name: str(i.technician_name), co_technician_name: str(i.co_technician_name) }),
           subject: str(i.site_name) ?? str(i.client_name) ?? String(i.reference ?? ''),
           detail: anomalies > 0 ? `${anomalies} anomalie${anomalies > 1 ? 's' : ''}` : r.is_conform === false ? 'non conforme' : 'conforme',
         }
