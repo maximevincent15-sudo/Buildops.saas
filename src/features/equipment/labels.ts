@@ -19,6 +19,15 @@ export function labelUrl(code: string): string {
   return `${LABEL_URL_BASE}${code}`
 }
 
+/**
+ * Lien public du registre d'un site : s'ouvre sans compte. Adresse de
+ * production en dur (comme les étiquettes) : une affiche imprimée depuis un
+ * aperçu ou en local ne doit pas pointer vers localhost.
+ */
+export function registryUrl(token: string): string {
+  return `https://app.firovia.fr/registre/${token}`
+}
+
 /** Code d'une étiquette Firovia (« …/e/7KQ2M9XA » → « 7KQ2M9XA »), sinon null */
 export function firoviaLabelCode(text: string | null | undefined): string | null {
   const m = /^https?:\/\/[^/]+\/e\/([A-Za-z0-9]{6,16})\/?$/.exec((text ?? '').trim())

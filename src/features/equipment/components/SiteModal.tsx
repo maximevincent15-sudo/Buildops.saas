@@ -6,9 +6,24 @@ import { useAuthStore } from '../../auth/store'
 import { listClients } from '../../clients/api'
 import type { Client } from '../../clients/schemas'
 import { AddressAutocomplete } from '../../../shared/ui/AddressAutocomplete'
+import { getInvoicingSettings } from '../../parametres/api'
 import { createSite, deleteSite, updateSite } from '../api'
+import { registryUrl } from '../labels'
 import { createSiteSchema } from '../schemas'
 import type { CreateSiteInput, Site } from '../schemas'
+
+/** Nom de fichier lisible : « 7 av. du Gros Chêne » → « 7-av-du-gros-chene » */
+function fileSlug(name: string): string {
+  return (
+    name
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .toLowerCase()
+      .slice(0, 50) || 'site'
+  )
+}
 
 type Props = {
   open: boolean
@@ -48,6 +63,8 @@ export function SiteModal({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [clients, setClients] = useState<Client[]>([])
+  const [posterBusy, setPosterBusy] = useState(false)
+  const [posterError, setPosterError] = useState<string | null>(null)
   const profile = useAuthStore((s) => s.profile)
 
   const {
@@ -113,6 +130,51 @@ export function SiteModal({
       setSubmitError(e instanceof Error ? e.message : 'Erreur inconnue')
     } finally {
       setIsDeleting(false)
+    }
+  }
+
+  // Affiche A5 avec le QR code du registre public, à remettre au client
+  async function downloadPoster() {
+    if (!site?.public_token) return
+    setPosterBusy(true)
+    setPosterError(null)
+    try {
+      const url = registryUrl(site.public_token)
+      const [{ default: QRCode }, { pdf }, { SitePosterPdf }, settings] = await Promise.all([
+        import('qrcode'),
+        import('@react-pdf/renderer'),
+        import('../pdf/SitePosterPdf'),
+        profile?.organization_id
+          ? getInvoicingSettings(profile.organization_id).catch(() => null)
+          : Promise.resolve(null),
+      ])
+      const qrDataUrl = await QRCode.toDataURL(url, { errorCorrectionLevel: 'Q', margin: 0, width: 900 })
+      const address = [site.address, [site.postal_code, site.city].filter(Boolean).join(' ')]
+        .map((p) => p?.trim())
+        .filter(Boolean)
+        .join(', ')
+      const blob = await pdf(
+        <SitePosterPdf
+          qrDataUrl={qrDataUrl}
+          url={url}
+          siteName={site.name}
+          siteAddress={address && address !== site.name ? address : null}
+          maintainer={profile?.organizations?.name ?? ''}
+          phone={settings?.legal_phone ?? null}
+        />,
+      ).toBlob()
+      const href = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = href
+      link.download = `affiche-qr-${fileSlug(site.name)}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(href), 60_000)
+    } catch (e) {
+      setPosterError(e instanceof Error ? e.message : 'Création de l\'affiche impossible.')
+    } finally {
+      setPosterBusy(false)
     }
   }
 
@@ -279,6 +341,20 @@ export function SiteModal({
                   Ouvrir
                 </a>
               </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+                <button
+                  type="button"
+                  className="btn-sm"
+                  onClick={() => void downloadPoster()}
+                  disabled={posterBusy}
+                >
+                  {posterBusy ? 'Création…' : 'Affiche QR (PDF)'}
+                </button>
+                <span style={{ color: 'var(--ink2)', fontSize: 11.5 }}>
+                  Affiche A5 avec le QR code de ce lien, à remettre au client (à placer près du registre de sécurité).
+                </span>
+              </div>
+              {posterError && <span className="ferr on" style={{ marginTop: 6 }}>{posterError}</span>}
             </div>
           )}
 
