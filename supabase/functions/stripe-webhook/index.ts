@@ -187,7 +187,9 @@ serve(async (req) => {
             seat_based:             price?.billing_scheme === 'tiered',
             seats:                  item?.quantity ?? null,
             status:                 subscription.status,
-            current_period_end:     toIso(subscription.current_period_end),
+            // Selon la version d'API du point de terminaison, la fin de période
+            // est sur l'abonnement (anciennes versions) ou sur sa ligne
+            current_period_end:     toIso(subscription.current_period_end ?? item?.current_period_end),
             cancel_at_period_end:   subscription.cancel_at_period_end ?? false,
             trial_ends_at:          toIso(subscription.trial_end),
           })

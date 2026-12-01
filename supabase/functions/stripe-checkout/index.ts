@@ -234,14 +234,22 @@ serve(async (req) => {
     }
 
     // Crée le Customer Stripe au premier passage (réutilise sinon)
+    const { data: org } = await adminClient
+      .from('organizations')
+      .select('name, siret')
+      .eq('id', profile.organization_id)
+      .single()
+
+    // Factures et mails Stripe en français, SIRET du client imprimé sur
+    // chaque facture (mention attendue sur une facture entre professionnels)
+    const siret = org?.siret ? String(org.siret).replace(/\s+/g, '') : ''
+    const customerFr = {
+      preferred_locales: ['fr-FR', 'fr'],
+      ...(siret ? { invoice_settings: { custom_fields: [{ name: 'SIRET', value: siret }] } } : {}),
+    }
+
     let customerId = sub?.stripe_customer_id ?? null
     if (!customerId) {
-      const { data: org } = await adminClient
-        .from('organizations')
-        .select('name, siret')
-        .eq('id', profile.organization_id)
-        .single()
-
       const customer = await stripe.customers.create({
         email: user.email ?? undefined,
         name: org?.name ?? undefined,
@@ -258,6 +266,12 @@ serve(async (req) => {
         .eq('organization_id', profile.organization_id)
     }
 
+    // Langue et SIRET remis à jour à chaque passage (nouveau client comme
+    // client déjà connu). Une erreur ici ne doit jamais bloquer le paiement.
+    await stripe.customers
+      .update(customerId, customerFr)
+      .catch((err) => console.warn('[stripe-checkout] mise à jour du client Stripe', err))
+
     // ─── Crée la Checkout Session ─────────────────────────
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
@@ -266,7 +280,12 @@ serve(async (req) => {
       success_url: `${SITE_URL}/abonnement?status=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${SITE_URL}/abonnement?status=canceled`,
       allow_promotion_codes: true,
+      // Page de paiement en français ; l'adresse saisie est recopiée sur la
+      // fiche du client Stripe, donc imprimée sur ses factures (mention
+      // obligatoire). Le nom n'est pas recopié : on garde celui de l'entreprise.
+      locale: 'fr',
       billing_address_collection: 'required',
+      customer_update: { address: 'auto' },
       subscription_data: {
         metadata: cgvMetadata,
       },
