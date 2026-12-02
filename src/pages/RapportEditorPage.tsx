@@ -40,6 +40,7 @@ import type { ChecklistContext } from '../features/checklists/api'
 import { computeConformity } from '../features/rapports/conformity'
 import { ChecklistSection } from '../features/rapports/components/ChecklistSection'
 import { UnitBasedControls } from '../features/rapports/components/UnitBasedControls'
+import { AttachSiteCard } from '../features/rapports/components/AttachSiteCard'
 import type { UncheckedUnitItem, UnitVerdictItem } from '../features/rapports/components/UnitBasedControls'
 import { ReportHistoryList } from '../features/rapports/components/ReportHistoryList'
 import { TimeSpentCard } from '../features/rapports/components/TimeSpentCard'
@@ -1445,6 +1446,22 @@ export function RapportEditorPage() {
             Aucun type d'équipement défini pour cette intervention. Allez l'éditer depuis le planning pour en ajouter.
           </p>
         </div>
+      )}
+
+      {/* Visite sans site enregistré : la rattacher (ou créer le site) pour contrôler appareil par appareil */}
+      {!intervention.site_id && !isCompleted && (
+        <AttachSiteCard
+          organizationId={orgId}
+          interventionId={iid}
+          clientId={intervention.client_id}
+          clientName={intervention.client_name ?? ''}
+          defaultAddress={intervention.chantier_address ?? intervention.address}
+          onAttached={(patch) => {
+            setIntervention((prev) => (prev ? { ...prev, ...patch } : prev))
+            setFlash(`Visite rattachée au site « ${patch.site_name} ». Ajoutez les appareils ci-dessous.`)
+            setTimeout(() => setFlash(null), 5000)
+          }}
+        />
       )}
 
       {/* Contrôle par unité (ou inventaire au scan si le site n'a encore aucun équipement) */}

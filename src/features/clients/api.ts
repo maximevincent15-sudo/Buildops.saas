@@ -130,3 +130,15 @@ export async function suggestNextClientNumber(organizationId: string): Promise<s
   const max = Math.max(...numbered.filter((m) => m[1] === prefix).map((m) => Number(m[2])))
   return `${prefix}${String(max + 1).padStart(width, '0')}`
 }
+
+/** Recherche insensible à la casse d'un client portant exactement ce nom */
+export async function findClientByName(name: string): Promise<{ id: string; name: string } | null> {
+  const pattern = name.replace(/[\\%_]/g, (c) => `\\${c}`)
+  const { data, error } = await supabase
+    .from('clients')
+    .select('id, name')
+    .ilike('name', pattern)
+    .limit(1)
+  if (error) throw error
+  return (data?.[0] as { id: string; name: string } | undefined) ?? null
+}

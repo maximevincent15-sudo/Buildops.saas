@@ -6,6 +6,8 @@ import { Controller, useForm } from 'react-hook-form'
 import { useAuthStore } from '../../auth/store'
 import { getClient } from '../../clients/api'
 import { listClientDossierNumbers, listSiteFamilies, listSites, listZones } from '../../equipment/api'
+import { SiteQuickCreate } from '../../equipment/components/SiteQuickCreate'
+import type { QuickSiteResult } from '../../equipment/components/SiteQuickCreate'
 import { typesForFamilies } from '../../equipment/identification'
 import { SLOT_MINUTES } from '../team/teamUtils'
 import { suggestDossierNumber } from '../../dossiers/numbers'
@@ -348,6 +350,20 @@ export function InterventionModal({ open, onClose, onChanged, intervention, seed
 
   /** Client avec des sites : le site est obligatoire (il donne la liste des équipements du rapport) */
   const siteMissing = !!clientId && sites.length > 0 && !siteId && !freeSite
+  const clientNameValue = (watch('client_name') ?? '').trim()
+
+  /** Client et site créés sur place depuis l'étape « Site » */
+  function handleQuickSite({ client, site }: QuickSiteResult) {
+    setValue('client_id', client.id)
+    setValue('client_name', client.name)
+    setValue('site_id', site.id)
+    setValue('site_name', site.name)
+    setValue('zone_ids', [])
+    setFreeSite(false)
+    setSites((prev) => (prev.some((x) => x.id === site.id) ? prev : [...prev, site]))
+    if (site.address && !getValues('chantier_address')) setValue('chantier_address', site.address)
+    setSubmitError(null)
+  }
   // Nouvelle année sans numéro : rappel du dernier numéro du chantier
   const showDossierReminder = !!siteId && !(watch('dossier_number') ?? '').trim() && dossierHint?.key === dossierKey && !!dossierHint.previous
   const SITE_REQUIRED_MSG = 'Choisissez le site du chantier : le rapport affichera ses équipements.'
@@ -530,12 +546,33 @@ export function InterventionModal({ open, onClose, onChanged, intervention, seed
             <>
               <div className="fg">
                 <label>Site enregistré du client</label>
-                {!clientId && (
+                {!clientId && !clientNameValue && (
                   <div style={emptyBoxStyle}>Choisissez d'abord un client à l'étape 1.</div>
                 )}
-                {clientId && sites.length === 0 && (
-                  <div style={emptyBoxStyle}>
-                    Aucun site pour ce client. Allez dans <strong>Équipements → Nouveau site</strong> pour en créer un, ou saisissez un nom libre ci-dessous.
+                {!clientId && clientNameValue && profile?.organization_id && (
+                  <div style={{ ...emptyBoxStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <span>
+                      « {clientNameValue} » n'est pas encore dans vos clients. Créez-le avec son site : le technicien pourra faire le rapport appareil par appareil et ajouter les appareils pendant la visite.
+                    </span>
+                    <SiteQuickCreate
+                      organizationId={profile.organization_id}
+                      clientId={null}
+                      clientName={clientNameValue}
+                      defaultAddress={watch('chantier_address') || clientAddress}
+                      onCreated={handleQuickSite}
+                    />
+                  </div>
+                )}
+                {clientId && sites.length === 0 && profile?.organization_id && (
+                  <div style={{ ...emptyBoxStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <span>Aucun site pour ce client. Créez-le ici, ou saisissez un nom libre ci-dessous.</span>
+                    <SiteQuickCreate
+                      organizationId={profile.organization_id}
+                      clientId={clientId}
+                      clientName={clientNameValue}
+                      defaultAddress={watch('chantier_address') || clientAddress}
+                      onCreated={handleQuickSite}
+                    />
                   </div>
                 )}
                 {clientId && sites.length > 0 && (
@@ -573,6 +610,9 @@ export function InterventionModal({ open, onClose, onChanged, intervention, seed
                     placeholder="Ex: Hôtel de ville, Résidence Les Lilas…"
                     {...register('site_name')}
                   />
+                  <span className="text-ink-3 text-xs font-light" style={{ marginTop: 4 }}>
+                    Sans site enregistré, le rapport ne pourra pas se faire appareil par appareil (pas de liste d'équipements).
+                  </span>
                 </div>
               )}
 
