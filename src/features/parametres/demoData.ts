@@ -73,6 +73,7 @@ import { createTechnician, listTechnicians } from '../technicians/api'
 import type { Technician } from '../technicians/schemas'
 import { createVehicle } from '../vehicles/api'
 import { supabase } from '../../shared/lib/supabase'
+import { storageLocation } from '../../shared/lib/privateFiles'
 import type { EquipmentType } from '../../shared/constants/interventions'
 
 // ─── Dates ────────────────────────────────────────────────────────
@@ -661,6 +662,48 @@ export function buildReportSpecs(): ReportSpec[] {
 }
 
 export type DemoProgressUpdate = (step: string, current: number, total: number) => void
+
+export type DemoRemovalResult = {
+  clients: number
+  interventions: number
+  invoices: number
+  technicians: number
+  files: string[]
+}
+
+/** Données de démo présentes dans le compte (clients en …demo.firovia.fr) */
+export async function hasDemoData(): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('clients')
+    .select('id')
+    .ilike('contact_email', '%demo.firovia.fr')
+    .limit(1)
+  if (error) throw error
+  return (data?.length ?? 0) > 0
+}
+
+/**
+ * Retire les données de démo (fonction remove_demo_data en base : clients de démo
+ * et tout ce qui en dépend, techniciens, véhicules et agenda de démo), puis leurs
+ * PDF du stockage. Les données saisies par l'entreprise et le catalogue restent.
+ */
+export async function removeDemoData(): Promise<DemoRemovalResult> {
+  const { data, error } = await supabase.rpc('remove_demo_data')
+  if (error) throw error
+  const result = data as DemoRemovalResult
+  const byBucket = new Map<string, string[]>()
+  for (const url of result.files ?? []) {
+    const loc = storageLocation(url)
+    if (loc) byBucket.set(loc.bucket, [...(byBucket.get(loc.bucket) ?? []), loc.path])
+  }
+  // Fichiers déjà absents ou refusés : sans effet sur le retrait des données
+  for (const [bucket, paths] of byBucket) {
+    for (let i = 0; i < paths.length; i += 100) {
+      await supabase.storage.from(bucket).remove(paths.slice(i, i + 100))
+    }
+  }
+  return result
+}
 
 /** Points de la liste qui ne concernent qu'un écran mobile ou motorisé */
 const MOBILE_ONLY = /^Écran (mobile|motorisé)/

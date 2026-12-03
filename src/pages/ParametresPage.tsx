@@ -1,4 +1,4 @@
-import { Building2, CheckCircle2, Download, FileText, ListChecks, Save, Sparkles, Users } from 'lucide-react'
+import { Building2, CheckCircle2, Download, FileText, ListChecks, Save, Sparkles, Trash2, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchProfile } from '../features/auth/api'
@@ -7,7 +7,8 @@ import { FixedCostsCard } from '../features/finance/components/FixedCostsCard'
 import { useSubscription } from '../features/billing/hooks'
 import { getInvoicingSettings, updateOrganizationName, upsertInvoicingSettings } from '../features/parametres/api'
 import type { InvoicingSettings, UpsertInvoicingInput, VatMention } from '../features/parametres/api'
-import { loadDemoData } from '../features/parametres/demoData'
+import { hasDemoData, loadDemoData, removeDemoData } from '../features/parametres/demoData'
+import { isOffline } from '../shared/lib/offline/state'
 import { LogoCard } from '../features/parametres/components/LogoCard'
 import { ModulesCard } from '../features/parametres/components/ModulesCard'
 import { NotificationsCard } from '../features/parametres/components/NotificationsCard'
@@ -96,6 +97,18 @@ export function ParametresPage() {
   const [prefillNotice, setPrefillNotice] = useState<string | null>(null)
   const [prefilling, setPrefilling] = useState(false)
   const isAdminUser = (profile?.user_role ?? 'admin') === 'admin'
+  // Données de démo déjà chargées : on propose de les retirer au lieu de les charger
+  const [demoPresent, setDemoPresent] = useState(false)
+  const [demoRemoving, setDemoRemoving] = useState(false)
+
+  useEffect(() => {
+    if (!profile?.organization_id) return
+    let alive = true
+    void hasDemoData()
+      .then((present) => { if (alive) setDemoPresent(present) })
+      .catch(() => undefined)
+    return () => { alive = false }
+  }, [profile?.organization_id])
 
   useEffect(() => {
     setOrgName(profile?.organizations?.name ?? '')
@@ -165,6 +178,37 @@ export function ParametresPage() {
     } finally {
       setDemoLoading(false)
       setDemoStep(null)
+      // Même en cas d'arrêt en cours de route, une partie a pu être créée
+      setDemoPresent(await hasDemoData().catch(() => true))
+    }
+  }
+
+  async function handleRemoveDemo() {
+    if (isOffline()) {
+      setError('Il faut du réseau pour retirer les données de démo.')
+      return
+    }
+    if (!window.confirm(
+      'Retirer les données de démo ?\n\n' +
+      'Seront supprimés définitivement : les 13 clients fictifs avec leurs sites et leur parc,\n' +
+      'leurs visites, rapports et anomalies, leurs devis, factures, avoirs et contrats,\n' +
+      'les 4 techniciens et 2 véhicules de démo, leurs notes de frais et heures sup.\n\n' +
+      'Vos propres clients, techniciens et documents ne sont pas touchés, ni le catalogue d\'articles.\n' +
+      'Si aucune autre facture ou visite n\'existe, la numérotation repart de 1.\n\n' +
+      'Continuer ?'
+    )) return
+    setDemoRemoving(true)
+    setError(null)
+    setFlash(null)
+    try {
+      const r = await removeDemoData()
+      setDemoPresent(false)
+      setFlash(`Données de démo retirées : ${r.clients} clients, ${r.interventions} visites, ${r.invoices} factures et avoirs, ${r.technicians} techniciens. Vous pouvez saisir ou importer vos vrais clients.`)
+      setTimeout(() => setFlash(null), 8000)
+    } catch (e) {
+      setError(e instanceof Error ? `Retrait impossible : ${e.message}` : 'Erreur lors du retrait des données de démo')
+    } finally {
+      setDemoRemoving(false)
     }
   }
 
@@ -732,28 +776,59 @@ export function ParametresPage() {
         <div className="card-top">
           <span className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <Sparkles size={14} strokeWidth={1.8} />
-            Charger des données de démo
+            {demoPresent && !demoLoading ? 'Données de démo' : 'Charger des données de démo'}
           </span>
         </div>
-        <p className="text-ink-2 text-sm font-light" style={{ margin: '0 0 .8rem' }}>
-          Créez en un clic un compte complet et fictif : clients avec leurs sites et leur parc, techniciens,
-          rapports signés, planning de la semaine, devis et factures. Pratique pour tester le SaaS
-          rapidement ou pour une démo commerciale.
-        </p>
-        <p className="text-ink-3 text-xs font-light" style={{ margin: '0 0 .8rem' }}>
-          Cette opération est <strong>additive</strong> (n'efface rien d'existant) et ne peut être lancée
-          qu'une fois par compte.
-        </p>
-        <button
-          type="button"
-          className="mf out"
-          onClick={() => void handleLoadDemo()}
-          disabled={demoLoading}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-        >
-          <Sparkles size={13} strokeWidth={2} />
-          {demoLoading ? 'Chargement…' : 'Charger les données de démo'}
-        </button>
+        {demoPresent && !demoLoading ? (
+          <>
+            <p className="text-ink-2 text-sm font-light" style={{ margin: '0 0 .8rem' }}>
+              Les données de démo sont chargées dans ce compte. Quand vous passez à vos vrais clients,
+              retirez-les en un clic : clients fictifs et leur parc, visites, rapports, devis, factures,
+              contrats, techniciens et véhicules de démo.
+            </p>
+            <p className="text-ink-3 text-xs font-light" style={{ margin: '0 0 .8rem' }}>
+              Vos propres clients, techniciens et documents restent, ainsi que le catalogue d'articles.
+            </p>
+            {isAdminUser ? (
+              <button
+                type="button"
+                className="mf del"
+                onClick={() => void handleRemoveDemo()}
+                disabled={demoRemoving}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Trash2 size={13} strokeWidth={2} />
+                {demoRemoving ? 'Retrait en cours…' : 'Retirer les données de démo'}
+              </button>
+            ) : (
+              <p className="text-ink-3 text-xs font-light" style={{ margin: 0 }}>
+                Seul un administrateur de l'entreprise peut les retirer.
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="text-ink-2 text-sm font-light" style={{ margin: '0 0 .8rem' }}>
+              Créez en un clic un compte complet et fictif : clients avec leurs sites et leur parc, techniciens,
+              rapports signés, planning de la semaine, devis et factures. Pratique pour tester le SaaS
+              rapidement ou pour une démo commerciale.
+            </p>
+            <p className="text-ink-3 text-xs font-light" style={{ margin: '0 0 .8rem' }}>
+              Cette opération est <strong>additive</strong> (n'efface rien d'existant). Vous pourrez retirer
+              ces données en un clic quand vous passerez à vos vrais clients.
+            </p>
+            <button
+              type="button"
+              className="mf out"
+              onClick={() => void handleLoadDemo()}
+              disabled={demoLoading}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Sparkles size={13} strokeWidth={2} />
+              {demoLoading ? 'Chargement…' : 'Charger les données de démo'}
+            </button>
+          </>
+        )}
         {demoStep && (
           <div style={{ marginTop: '1rem' }}>
             <div className="text-ink-2 text-xs font-light" style={{ marginBottom: 4 }}>
