@@ -13,7 +13,7 @@ export const INSPECTION_FREQUENCIES_DAYS: Record<EquipmentType, number> = {
   extinction_auto: 365,   // Annuel
   baes: 365,              // Annuel
   portes_cf: 365,         // Annuel
-  colonnes_seches: 365,   // Annuel (+ épreuve décennale)
+  colonnes_seches: 365,   // Annuel (+ essais en eau selon NF S 61-759-1)
 }
 
 export const INSPECTION_FREQUENCIES_LABEL: Record<EquipmentType, string> = {

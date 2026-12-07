@@ -139,7 +139,7 @@ export const CHECKLISTS: Record<EquipmentType, ChecklistItem[]> = {
     { id: 'coffret', label: "Fixation murale du coffret d'alimentation extérieure solide" },
     { id: 'prise_niveau', label: "Prise d'incendie sur chaque niveau desservi : accessibilité et signalisation" },
     { id: 'vanne_niveau', label: "Vanne de niveau opérationnelle (ouverture/fermeture aisée)" },
-    { id: 'essai_pression', label: "Étanchéité générale (essai de mise en charge à 16 bars pendant 15 min)" },
+    { id: 'essai_pression', label: "Étanchéité générale (essai de mise en charge selon la norme en vigueur)" },
     { id: 'vidange', label: "Vidange automatique fonctionnelle après essai (anti-gel)" },
     { id: 'etiquette', label: "Étiquette de contrôle annuel apposée (date + signataire)" },
   ],
