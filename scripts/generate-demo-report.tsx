@@ -175,7 +175,7 @@ const unitEntries: UnitReportEntry[] = [
       totalItems: 15,
       checkedCount: isWatch ? 14 : 15,
       naItems: [],
-      uncheckedItems: isWatch ? ['Poids ou pesée conforme (< 5% pour poudre, < 10% pour CO2)'] : [],
+      uncheckedItems: isWatch ? ["Poids ou pesée dans les tolérances du fabricant"] : [],
       implantation:
         n === 1 ? 'Entrée principale, à gauche'
         : n === 2 ? 'Couloir accueil, face bureau directrice'
@@ -329,7 +329,7 @@ const anomalyEntries: AnomalyPdfEntry[] = [
       id: 'anom-1',
       title: 'Épreuve décennale dépassée',
       description: 'Date de mise en service : 2015. Réforme requise.',
-      checklist_item_label: "Épreuve décennale à jour (à réformer à 10 ans si eau/pré-mélange)",
+      checklist_item_label: "Révision décennale à jour ; remplacement à 20 ans pour l'eau et la poudre",
       action: 'replacement',
       priority: 'high',
       due_date: '2026-10-31',
