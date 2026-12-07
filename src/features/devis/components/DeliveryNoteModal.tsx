@@ -1,7 +1,12 @@
 import { PenLine, Printer } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { SignaturePad } from '../../../shared/ui/SignaturePad'
 import { isOffline } from '../../../shared/lib/offline/state'
+import { normalizeSearch } from '../../../shared/lib/search'
+import { listStockItems } from '../../catalogue/api'
+import { formatQty } from '../../catalogue/schemas'
+import type { CatalogItem } from '../../catalogue/schemas'
+import { useModuleEnabled } from '../../parametres/modules'
 import { createDeliveryNote, deliveryProgress, signDeliveryNote } from '../deliveryNotes'
 import { buildDeliveryNotePdf } from '../pdf/deliveryNoteFile'
 import { DELIVERY_MODE_LABELS } from '../schemas'
@@ -37,6 +42,28 @@ export function DeliveryNoteModal({ quote, notes, toSign, organizationId, organi
   const [signData, setSignData] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Stock du local : article sorti pour chaque ligne du devis ('' = rien ne sort)
+  const catalogueEnabled = useModuleEnabled()('catalogue')
+  const [stockItems, setStockItems] = useState<CatalogItem[]>([])
+  const [stockChoice, setStockChoice] = useState<string[]>(() => quote.lines.map(() => ''))
+
+  useEffect(() => {
+    if (toSign || !catalogueEnabled) return
+    let alive = true
+    listStockItems()
+      .then((items) => {
+        if (!alive) return
+        setStockItems(items)
+        // Article choisi dans le devis, sinon même désignation que la ligne
+        const byLabel = new Map(items.map((it) => [normalizeSearch(it.label), it.id]))
+        setStockChoice(quote.lines.map((l) => {
+          if (l.catalog_item_id && items.some((it) => it.id === l.catalog_item_id)) return l.catalog_item_id
+          return byLabel.get(normalizeSearch(firstLine(l.description).trim())) ?? ''
+        }))
+      })
+      .catch(() => { /* sans stock suivi : le bon se fait comme avant */ })
+    return () => { alive = false }
+  }, [quote.lines, toSign, catalogueEnabled])
 
   const parsed = quantities.map((q) => Number(String(q).replace(',', '.')))
   const chosen = quote.lines
@@ -88,6 +115,7 @@ export function DeliveryNoteModal({ quote, notes, toSign, organizationId, organi
             description: x.line.description,
             format: x.line.format ?? null,
             quantity: x.qty,
+            catalog_item_id: stockChoice[x.index] || null,
           })),
           signature,
         }, organizationId)
@@ -168,6 +196,48 @@ export function DeliveryNoteModal({ quote, notes, toSign, organizationId, organi
                 Mettez 0 pour une ligne qui n'est pas livrée cette fois : elle restera à livrer.
               </p>
             </div>
+
+            {stockItems.length > 0 && chosen.length > 0 && (() => {
+              // Quantité restante dans le local après ce bon, article par article
+              const outByItem = new Map<string, number>()
+              for (const x of chosen) {
+                const id = stockChoice[x.index]
+                if (id) outByItem.set(id, (outByItem.get(id) ?? 0) + x.qty)
+              }
+              return (
+                <div style={{ border: '1px solid var(--brd)', borderRadius: 10, padding: '.7rem .8rem', display: 'flex', flexDirection: 'column', gap: '.5rem' }}>
+                  <div style={{ fontWeight: 600, fontSize: '.85rem' }}>Sortie du stock du local</div>
+                  {chosen.map((x) => {
+                    const id = stockChoice[x.index]
+                    const it = stockItems.find((s) => s.id === id)
+                    const left = it ? it.stock_quantity - (outByItem.get(it.id) ?? 0) : null
+                    return (
+                      <div key={x.index} style={{ display: 'flex', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap', fontSize: '.82rem' }}>
+                        <span style={{ flex: '1 1 160px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={x.line.description}>
+                          {firstLine(x.line.description)} <span className="text-ink-3">× {qtyLabel(x.qty)}</span>
+                        </span>
+                        <select
+                          className="input-sm"
+                          value={id}
+                          onChange={(e) => setStockChoice((prev) => prev.map((c, k) => (k === x.index ? e.target.value : c)))}
+                          aria-label={`Article du stock : ${firstLine(x.line.description)}`}
+                          style={{ flex: '1 1 180px', maxWidth: 260 }}
+                        >
+                          <option value="">Ne sort pas du stock</option>
+                          {stockItems.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                        </select>
+                        <span style={{ minWidth: 92, textAlign: 'right', color: left !== null && left < 0 ? 'var(--red)' : 'var(--ink2)' }}>
+                          {it && left !== null ? `reste ${formatQty(left)} ${it.unit}` : ''}
+                        </span>
+                      </div>
+                    )
+                  })}
+                  <span className="text-ink-3 text-xs">
+                    Le matériel sort du stock dès la création du bon, signé ou non. Si le bon est supprimé, il revient dans le stock.
+                  </span>
+                </div>
+              )
+            })()}
 
             <div className="fg">
               <label>Observations et réserves <span className="text-ink-3 text-xs font-light">(facultatif)</span></label>

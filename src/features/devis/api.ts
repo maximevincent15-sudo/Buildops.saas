@@ -83,6 +83,7 @@ export async function createQuote(
     unit_price_ht: l.unit_price_ht,
     vat_rate: l.vat_rate,
     format: cleanLineFormat(l.format),
+    catalog_item_id: l.catalog_item_id ?? null,
   }))
   const { error: lErr } = await supabase.from('quote_lines').insert(linesPayload)
   if (lErr) throw lErr
@@ -145,6 +146,7 @@ export async function updateQuote(
     unit_price_ht: l.unit_price_ht,
     vat_rate: l.vat_rate,
     format: cleanLineFormat(l.format),
+    catalog_item_id: l.catalog_item_id ?? null,
   }))
   const { error: lErr } = await supabase.from('quote_lines').insert(linesPayload)
   if (lErr) throw lErr

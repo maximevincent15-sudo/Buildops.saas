@@ -33,6 +33,8 @@ export type DeliveryLineInput = {
   description: string
   format?: LineFormat | null
   quantity: number
+  /** Article du catalogue à sortir du stock du local (la base fait la sortie) */
+  catalog_item_id?: string | null
 }
 
 export type CreateDeliveryNoteInput = {
@@ -86,6 +88,7 @@ export async function createDeliveryNote(input: CreateDeliveryNoteInput, organiz
     description: l.description.trim(),
     format: cleanLineFormat(l.format),
     quantity: l.quantity,
+    catalog_item_id: l.catalog_item_id ?? null,
   }))
   const { data: lines, error: lErr } = await supabase.from('delivery_note_lines').insert(payload).select()
   if (lErr) {

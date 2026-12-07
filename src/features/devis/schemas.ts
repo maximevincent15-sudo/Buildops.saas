@@ -20,6 +20,8 @@ export const quoteLineInputSchema = z.object({
   vat_rate: z.number().min(0).max(100),
   /** Mise en forme de la désignation et de la précision (null = normal) */
   format: z.object({ main: lineTextStyleSchema.optional(), detail: lineTextStyleSchema.optional() }).nullable().optional(),
+  /** Article du catalogue choisi pour cette ligne (proposé à la sortie du stock) */
+  catalog_item_id: z.string().nullable().optional(),
 })
 
 export type QuoteLineInput = z.infer<typeof quoteLineInputSchema>
@@ -102,6 +104,7 @@ export type QuoteLine = {
   vat_rate: number
   line_total_ht: number
   format?: LineFormat | null
+  catalog_item_id?: string | null
   created_at: string
 }
 
@@ -127,6 +130,8 @@ export type DeliveryNoteLine = {
   description: string
   format?: LineFormat | null
   quantity: number
+  /** Article sorti du stock du local par ce bon */
+  catalog_item_id?: string | null
 }
 
 export type DeliveryNote = {

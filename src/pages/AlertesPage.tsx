@@ -1,10 +1,14 @@
 import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
-import { AlertCircle, Award, Calendar, CalendarPlus, Car, CheckCircle2, Clock, FileSignature, HardHat, MapPin, Wrench } from 'lucide-react'
+import { AlertCircle, Award, Calendar, CalendarPlus, Car, CheckCircle2, Clock, FileSignature, HardHat, MapPin, PackageOpen, Wrench } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { classifyAlert, computeRegulatoryAlerts, listSitesWithoutVisit, plannedVisitCovers, regulatoryAlertSeverity } from '../features/alertes/api'
 import type { AlertSeverity, RegulatoryAlert, SiteWithoutVisit } from '../features/alertes/api'
+import { useAuthStore } from '../features/auth/store'
+import { listStockItems } from '../features/catalogue/api'
+import { formatQty, isLowStock } from '../features/catalogue/schemas'
+import type { CatalogItem } from '../features/catalogue/schemas'
 import { typesForFamilies } from '../features/equipment/identification'
 import { EQUIPMENT_FAMILIES, EQUIPMENT_FAMILY_LABELS } from '../features/equipment/schemas'
 import type { EquipmentFamily } from '../features/equipment/schemas'
@@ -72,6 +76,19 @@ export function AlertesPage() {
   const [category, setCategory] = useState<Category>('equipment')
   const [filter, setFilter] = useState<AlertSeverity | 'all'>('all')
   const contratsEnabled = useModuleEnabled()('contrats')
+  const catalogueEnabled = useModuleEnabled()('catalogue')
+  const isAdmin = (useAuthStore((s) => s.profile)?.user_role ?? 'admin') === 'admin'
+  const [lowStock, setLowStock] = useState<CatalogItem[]>([])
+
+  // Stock bas dans le local (catalogue : administrateurs)
+  useEffect(() => {
+    if (!isAdmin || !catalogueEnabled) return
+    let alive = true
+    listStockItems()
+      .then((items) => { if (alive) setLowStock(items.filter((i) => i.active && isLowStock(i))) })
+      .catch(() => { /* le reste des alertes s'affiche quand même */ })
+    return () => { alive = false }
+  }, [isAdmin, catalogueEnabled])
 
   useEffect(() => {
     let alive = true
@@ -163,6 +180,40 @@ export function AlertesPage() {
           </div>
         </div>
       </div>
+
+      {lowStock.length > 0 && (
+        <div className="card" style={{ marginBottom: '1rem' }}>
+          <div className="card-top">
+            <span className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <PackageOpen size={15} strokeWidth={2} />
+              Stock bas dans le local ({lowStock.length})
+            </span>
+            <Link to="/catalogue?stock=bas" className="text-xs" style={{ color: 'var(--acc)', fontWeight: 600 }}>
+              Voir dans le catalogue
+            </Link>
+          </div>
+          <div className="alerts-list">
+            {lowStock.slice(0, 5).map((i) => (
+              <div key={i.id} className="alert-row">
+                <div className="alert-icon">
+                  <PackageOpen size={18} strokeWidth={2} />
+                </div>
+                <div className="alert-main">
+                  <div className="alert-title">{i.label}</div>
+                  <div className="alert-meta">
+                    Reste {formatQty(i.stock_quantity)} {i.unit} · alerte à {formatQty(i.stock_alert_threshold ?? 0)} {i.unit}
+                  </div>
+                </div>
+              </div>
+            ))}
+            {lowStock.length > 5 && (
+              <p className="text-ink-3 text-xs" style={{ margin: '.4rem 0 0' }}>
+                Et {lowStock.length - 5} autre{lowStock.length - 5 > 1 ? 's' : ''} dans le catalogue.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Toggle catégorie */}
       <div style={{ display: 'flex', gap: '.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>

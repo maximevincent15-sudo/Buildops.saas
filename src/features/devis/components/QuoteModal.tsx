@@ -188,6 +188,7 @@ export function QuoteModal({ open, onClose, onSaved, quoteId: quoteIdProp, seed,
                   quantity: Number(l.quantity),
                   unit_price_ht: Number(l.unit_price_ht),
                   vat_rate: Number(l.vat_rate),
+                  catalog_item_id: l.catalog_item_id ?? null,
                 }))
               : [{ ...EMPTY_LINE }],
           )
@@ -291,7 +292,7 @@ export function QuoteModal({ open, onClose, onSaved, quoteId: quoteIdProp, seed,
   /** Article du catalogue : remplace la dernière ligne si elle est vide, sinon ajoute une ligne */
   function addCatalogItem(item: CatalogItem) {
     setLines((prev) => {
-      const line: QuoteLineInput = { ...EMPTY_LINE, description: item.label, unit_price_ht: item.unit_price_ht, vat_rate: reverseCharge ? 0 : item.vat_rate }
+      const line: QuoteLineInput = { ...EMPTY_LINE, description: item.label, unit_price_ht: item.unit_price_ht, vat_rate: reverseCharge ? 0 : item.vat_rate, catalog_item_id: item.id }
       const last = prev[prev.length - 1]
       const lastIsEmpty = !!last && !last.description.trim() && !last.unit_price_ht
       const next = lastIsEmpty ? [...prev.slice(0, -1), line] : [...prev, line]
@@ -842,7 +843,7 @@ export function QuoteModal({ open, onClose, onSaved, quoteId: quoteIdProp, seed,
   }
 
   async function removeDeliveryNote(note: DeliveryNoteWithLines) {
-    if (!window.confirm(`Supprimer le bon ${note.reference} (non signé) ?\n\nLes quantités repasseront « à livrer ».`)) return
+    if (!window.confirm(`Supprimer le bon ${note.reference} (non signé) ?\n\nLes quantités repasseront « à livrer », et le matériel sorti du stock du local y reviendra.`)) return
     try {
       await deleteDeliveryNote(note)
       setDeliveryNotes((prev) => prev.filter((n) => n.id !== note.id))

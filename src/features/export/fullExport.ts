@@ -41,6 +41,8 @@ const TABLES: TableSpec[] = [
   { table: 'quote_lines', sheet: 'Lignes de devis' },
   { table: 'invoices', sheet: 'Factures', order: 'issue_date' },
   { table: 'invoice_lines', sheet: 'Lignes de factures' },
+  { table: 'catalog_items', sheet: 'Catalogue', order: 'label' },
+  { table: 'stock_movements', sheet: 'Mouvements de stock', order: 'created_at' },
   { table: 'expenses', sheet: 'Frais' },
   { table: 'overtime_hours', sheet: 'Heures sup' },
   { table: 'legacy_documents', sheet: 'Documents importés' },

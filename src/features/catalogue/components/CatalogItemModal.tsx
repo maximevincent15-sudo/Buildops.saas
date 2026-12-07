@@ -3,9 +3,10 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useAuthStore } from '../../auth/store'
 import { VAT_RATES, formatAmount } from '../../devis/constants'
-import { createCatalogItem, deleteCatalogItem, updateCatalogItem } from '../api'
-import { CATALOG_CATEGORIES, CATALOG_CATEGORY_LABELS, CATALOG_UNITS, marginRate } from '../schemas'
+import { createCatalogItem, deleteCatalogItem, recordStockMovement, updateCatalogItem } from '../api'
+import { CATALOG_CATEGORIES, CATALOG_CATEGORY_LABELS, CATALOG_UNITS, STOCKABLE_CATEGORIES, marginRate } from '../schemas'
 import type { CatalogCategory, CatalogItem, CatalogItemInput } from '../schemas'
+import { StockPanel } from './StockPanel'
 
 type Props = {
   open: boolean
@@ -24,6 +25,10 @@ type FormState = {
   vat_rate: number
   notes: string
   active: boolean
+  stock_tracked: boolean
+  stock_alert_threshold: string
+  /** Quantité dans le local au moment où l'on commence à suivre le stock */
+  stock_start: string
 }
 
 function toForm(item: CatalogItem | null): FormState {
@@ -37,6 +42,9 @@ function toForm(item: CatalogItem | null): FormState {
     vat_rate: item?.vat_rate ?? 20,
     notes: item?.notes ?? '',
     active: item?.active ?? true,
+    stock_tracked: item?.stock_tracked ?? false,
+    stock_alert_threshold: item?.stock_alert_threshold != null ? String(item.stock_alert_threshold).replace('.', ',') : '',
+    stock_start: '',
   }
 }
 
@@ -59,12 +67,20 @@ export function CatalogItemModal({ open, onClose, onChanged, item }: Props) {
   const price = parseAmount(form.unit_price_ht)
   const purchase = parseAmount(form.purchase_price_ht)
   const margin = price !== null ? marginRate({ unit_price_ht: price, purchase_price_ht: purchase }) : null
+  const stockable = STOCKABLE_CATEGORIES.includes(form.category)
+  const tracked = stockable && form.stock_tracked
+  const threshold = parseAmount(form.stock_alert_threshold)
+  const stockStart = parseAmount(form.stock_start)
+  /** Le stock est déjà suivi en base : la quantité se gère dans le panneau du stock */
+  const trackedInDb = isEdit && item.stock_tracked
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (!form.label.trim()) { setError('La désignation est obligatoire.'); return }
     if (price === null) { setError('Prix de vente HT invalide.'); return }
     if (form.purchase_price_ht.trim() && purchase === null) { setError("Prix d'achat HT invalide."); return }
+    if (tracked && form.stock_alert_threshold.trim() && threshold === null) { setError("Seuil d'alerte invalide."); return }
+    if (tracked && !trackedInDb && form.stock_start.trim() && stockStart === null) { setError('Quantité dans le local invalide.'); return }
     const input: CatalogItemInput = {
       reference: form.reference,
       label: form.label,
@@ -75,12 +91,19 @@ export function CatalogItemModal({ open, onClose, onChanged, item }: Props) {
       vat_rate: form.vat_rate,
       notes: form.notes,
       active: form.active,
+      stock_tracked: tracked,
+      stock_alert_threshold: tracked ? threshold : (isEdit ? item.stock_alert_threshold : null),
     }
     setSaving(true)
     setError(null)
     try {
-      if (isEdit) await updateCatalogItem(item.id, input)
-      else if (organizationId) await createCatalogItem(input, organizationId)
+      let saved: CatalogItem | null = null
+      if (isEdit) saved = await updateCatalogItem(item.id, input)
+      else if (organizationId) saved = await createCatalogItem(input, organizationId)
+      // Début du suivi : la quantité comptée devient le stock de départ
+      if (saved && tracked && !trackedInDb && stockStart !== null && form.stock_start.trim()) {
+        await recordStockMovement(saved.id, 'inventaire', stockStart, { note: 'Stock de départ' })
+      }
       onChanged()
       onClose()
     } catch (err) {
@@ -180,6 +203,42 @@ export function CatalogItemModal({ open, onClose, onChanged, item }: Props) {
               <input type="checkbox" checked={form.active} onChange={(e) => set('active', e.target.checked)} />
               Article proposé dans les devis et factures
             </label>
+          )}
+
+          {stockable && (
+            <div style={{ borderTop: '1px solid var(--brd)', paddingTop: '1rem', display: 'flex', flexDirection: 'column', gap: '.8rem' }}>
+              <label className="text-sm" style={{ display: 'inline-flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
+                <input type="checkbox" checked={form.stock_tracked} onChange={(e) => set('stock_tracked', e.target.checked)} style={{ marginTop: 3 }} />
+                <span>
+                  <strong style={{ fontWeight: 600 }}>Suivre le stock de cet article dans le local</strong>
+                  <span className="text-ink-3 text-xs font-light" style={{ display: 'block' }}>
+                    Entrées, sorties et inventaire ; les bons de livraison sortent le matériel du stock.
+                  </span>
+                </span>
+              </label>
+
+              {tracked && (
+                <div className="mrow">
+                  {!trackedInDb && (
+                    <div className="fg">
+                      <label>Quantité dans le local aujourd'hui</label>
+                      <input type="text" inputMode="decimal" placeholder="Ex : 12" value={form.stock_start} onChange={(e) => set('stock_start', e.target.value)} />
+                    </div>
+                  )}
+                  <div className="fg">
+                    <label>Alerte « stock bas » à (facultatif)</label>
+                    <input type="text" inputMode="decimal" placeholder="Ex : 3" value={form.stock_alert_threshold} onChange={(e) => set('stock_alert_threshold', e.target.value)} />
+                  </div>
+                </div>
+              )}
+
+              {tracked && trackedInDb && <StockPanel item={item} onChanged={onChanged} />}
+              {isEdit && item.stock_tracked && !form.stock_tracked && (
+                <span className="text-ink-3 text-xs">
+                  Le suivi s'arrête à l'enregistrement. L'historique est gardé et revient si vous le réactivez.
+                </span>
+              )}
+            </div>
           )}
 
           {error && <span className="ferr on">{error}</span>}

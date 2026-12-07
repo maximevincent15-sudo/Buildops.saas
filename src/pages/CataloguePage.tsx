@@ -1,11 +1,11 @@
 import { BookOpen, Search, Sparkles, Upload, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '../features/auth/store'
 import { createCatalogItems, listCatalogItems } from '../features/catalogue/api'
 import { CatalogItemModal } from '../features/catalogue/components/CatalogItemModal'
 import { DEFAULT_CATALOG } from '../features/catalogue/defaultCatalog'
-import { CATALOG_CATEGORIES, CATALOG_CATEGORY_SHORT, marginRate } from '../features/catalogue/schemas'
+import { CATALOG_CATEGORIES, CATALOG_CATEGORY_SHORT, formatQty, isLowStock, marginRate, stockValue } from '../features/catalogue/schemas'
 import type { CatalogCategory, CatalogItem } from '../features/catalogue/schemas'
 import { formatAmount } from '../features/devis/constants'
 import { matchesSearch, normalizeSearch } from '../shared/lib/search'
@@ -26,6 +26,9 @@ export function CataloguePage() {
   const [flash, setFlash] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<'all' | CatalogCategory>('all')
+  const [searchParams] = useSearchParams()
+  // ?stock=bas : lien depuis la page Alertes
+  const [stockFilter, setStockFilter] = useState<'all' | 'tracked' | 'low'>(() => (searchParams.get('stock') === 'bas' ? 'low' : 'all'))
   const [editing, setEditing] = useState<CatalogItem | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [seeding, setSeeding] = useState(false)
@@ -49,8 +52,9 @@ export function CataloguePage() {
   const visible = useMemo(
     () => items.filter((i) =>
       (category === 'all' || i.category === category) &&
+      (stockFilter === 'all' || (stockFilter === 'tracked' ? i.stock_tracked : isLowStock(i))) &&
       matchesSearch(search, [i.label, i.reference, i.notes, CATALOG_CATEGORY_SHORT[i.category]])),
-    [items, category, search],
+    [items, category, search, stockFilter],
   )
 
   function openCreate() {
@@ -91,6 +95,9 @@ export function CataloguePage() {
 
   const total = items.length
   const inactive = items.filter((i) => !i.active).length
+  const trackedCount = items.filter((i) => i.stock_tracked).length
+  const lowCount = items.filter(isLowStock).length
+  const value = stockValue(items)
 
   return (
     <>
@@ -100,6 +107,13 @@ export function CataloguePage() {
           <div className="dash-sub">
             {total === 0 && 'Vos articles et tarifs, pour remplir un devis ou une facture en un clic'}
             {total > 0 && `${total} article${total > 1 ? 's' : ''}${inactive > 0 ? ` · ${inactive} masqué${inactive > 1 ? 's' : ''}` : ''}`}
+            {trackedCount > 0 && (
+              <>
+                {' · '}stock du local : {trackedCount} article{trackedCount > 1 ? 's' : ''} suivi{trackedCount > 1 ? 's' : ''}
+                {lowCount > 0 && <span style={{ color: 'var(--red)', fontWeight: 600 }}>{`, ${lowCount} en stock bas`}</span>}
+                {value > 0 && `, valeur ${formatAmount(value)} HT au prix d'achat`}
+              </>
+            )}
           </div>
         </div>
         <div className="dash-acts">
@@ -173,6 +187,13 @@ export function CataloguePage() {
                 <option value="all">Toutes catégories</option>
                 {CATALOG_CATEGORIES.map((c) => <option key={c} value={c}>{CATALOG_CATEGORY_SHORT[c]}</option>)}
               </select>
+              {(trackedCount > 0 || stockFilter !== 'all') && (
+                <select className="input-sm" value={stockFilter} onChange={(e) => setStockFilter(e.target.value as 'all' | 'tracked' | 'low')}>
+                  <option value="all">Stock : tous les articles</option>
+                  <option value="tracked">Stock suivi</option>
+                  <option value="low">Stock bas{lowCount > 0 ? ` (${lowCount})` : ''}</option>
+                </select>
+              )}
               <span className="text-ink-3 text-xs font-light">
                 {visible.length === total ? 'Cliquez sur un article pour le modifier.' : `${visible.length} sur ${total}`}
               </span>
@@ -184,6 +205,7 @@ export function CataloguePage() {
                   <tr style={{ textAlign: 'left', color: 'var(--ink3)', fontSize: '.75rem' }}>
                     <th style={{ padding: '.5rem' }}>Désignation</th>
                     <th style={{ padding: '.5rem' }}>Catégorie</th>
+                    {trackedCount > 0 && <th style={{ padding: '.5rem', textAlign: 'right' }}>Stock</th>}
                     <th style={{ padding: '.5rem', textAlign: 'right' }}>Prix HT</th>
                     <th style={{ padding: '.5rem', textAlign: 'right' }}>Achat HT</th>
                     <th style={{ padding: '.5rem', textAlign: 'right' }}>Marge</th>
@@ -210,6 +232,18 @@ export function CataloguePage() {
                         <td style={{ padding: '.6rem .5rem' }}>
                           <span className={`badge ${CATEGORY_BADGE[item.category]}`}>{CATALOG_CATEGORY_SHORT[item.category]}</span>
                         </td>
+                        {trackedCount > 0 && (
+                          <td style={{ padding: '.6rem .5rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                            {item.stock_tracked ? (
+                              <span style={{ fontWeight: 600, color: isLowStock(item) || item.stock_quantity < 0 ? 'var(--red)' : 'var(--ink)' }}>
+                                {formatQty(item.stock_quantity)} <span className="text-ink-3 text-xs" style={{ fontWeight: 400 }}>{item.unit}</span>
+                                {isLowStock(item) && <span className="badge b-red" style={{ marginLeft: 6 }}>bas</span>}
+                              </span>
+                            ) : (
+                              <span className="text-ink-3">—</span>
+                            )}
+                          </td>
+                        )}
                         <td style={{ padding: '.6rem .5rem', textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 600 }}>
                           {formatAmount(item.unit_price_ht)} <span className="text-ink-3 text-xs" style={{ fontWeight: 400 }}>/ {item.unit}</span>
                         </td>

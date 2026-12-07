@@ -47,7 +47,7 @@ export const PLAN_OFFERS: PlanOffer[] = [
       'Visites préventives programmées automatiquement',
       'Contrats de maintenance : échéances, révision, facturation du mois en un clic',
       'Alertes échéances',
-      "Devis & factures illimités, catalogue d'articles",
+      "Devis & factures illimités, catalogue d'articles et stock du local",
       'Export comptable pour votre expert-comptable',
       'Envoi automatique par email',
       'Portail client',
