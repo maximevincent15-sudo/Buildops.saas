@@ -6,6 +6,11 @@ import { unitRepere } from '../equipment/identification'
 import type { Site } from '../equipment/schemas'
 import { normalizeIntervention } from '../planning/schemas'
 import type { Intervention } from '../planning/schemas'
+import { buildDossierSummaries, sortDossiers } from './summary'
+import type {
+  DossierDocRow, DossierInvoiceRow, DossierQuoteRow, DossierReportRow, DossierSiteRow, DossierSummary,
+  DossierVisitRow, UpcomingVisitRow,
+} from './summary'
 
 /**
  * Dossier d'un chantier pour une année : les visites qui portent le N° de
@@ -51,13 +56,7 @@ export type DossierDocument = {
   created_by_name: string | null
 }
 
-export type DossierSummary = {
-  number: string
-  clientNames: string[]
-  siteNames: string[]
-  /** Années des visites du dossier */
-  years: string[]
-}
+export type { DossierSummary } from './summary'
 
 export type DossierSite = Site & { unitCount: number }
 
@@ -150,56 +149,83 @@ const compareNumbers = (a: string, b: string) => b.localeCompare(a, 'fr', { nume
 const yearOf = (v: { scheduled_date: string | null; created_at: string }) => (v.scheduled_date ?? v.created_at).slice(0, 4)
 const sortedYears = (years: Iterable<string>) => Array.from(new Set(years)).sort()
 
-/** Tous les dossiers de l'entreprise (numéros portés par les visites, sites, devis, factures ou documents) */
+const PAGE = 1000
+
+/** Toutes les lignes d'une requête, page par page (la base en rend 1000 au plus par appel) */
+async function selectAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1)
+    if (error) throw new Error(error.message)
+    const rows = (data ?? []) as T[]
+    out.push(...rows)
+    if (rows.length < PAGE) return out
+  }
+}
+
+/** Données d'appoint : en cas d'erreur, la liste s'affiche quand même, sans elles */
+const optional = <T,>(p: Promise<T[]>): Promise<T[]> => p.catch(() => [] as T[])
+
+function localToday(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+const VISIT_COLS = 'id, reference, dossier_number, client_name, site_name, site_id, scheduled_date, created_at, status, '
+  + 'technician_name, co_technician_name, address, chantier_address, chantier_postal_code, chantier_city, contract_invoice_id'
+const QUOTE_COLS = 'id, reference, dossier_number, client_name, intervention_id, issue_date'
+const INVOICE_COLS = 'id, reference, dossier_number, client_name, intervention_id, quote_id, issue_date, status, kind, '
+  + 'total_ttc, credited_ttc, amount_paid, due_date, sent_at'
+
+/**
+ * Tous les dossiers de l'entreprise (numéros portés par les visites, sites,
+ * devis, factures ou documents), avec leur état : visites faites ou à
+ * planifier, rapports, facture, prochaine visite. Les plus récents d'abord.
+ */
 export async function listDossiers(): Promise<DossierSummary[]> {
-  const [visitsRes, sitesRes, clientsRes, quotesRes, invoicesRes, docsRes] = await Promise.all([
-    supabase.from('interventions').select('dossier_number, client_name, site_name, scheduled_date, created_at').not('dossier_number', 'is', null),
-    supabase.from('sites').select('name, client_id, dossier_number').not('dossier_number', 'is', null),
-    supabase.from('clients').select('id, name'),
-    supabase.from('quotes').select('dossier_number, client_name').not('dossier_number', 'is', null),
-    supabase.from('invoices').select('dossier_number, client_name').not('dossier_number', 'is', null),
-    supabase.from('dossier_documents').select('dossier_number'),
+  const today = localToday()
+  const [visits, sites, clients, docs, quotesByNumber, invoicesByNumber, upcoming] = await Promise.all([
+    selectAll<DossierVisitRow>((a, b) => supabase.from('interventions').select(VISIT_COLS)
+      .not('dossier_number', 'is', null).order('id').range(a, b)),
+    selectAll<DossierSiteRow>((a, b) => supabase.from('sites').select('id, name, client_id, dossier_number, address, postal_code, city')
+      .order('id').range(a, b)),
+    optional(selectAll<{ id: string; name: string }>((a, b) => supabase.from('clients').select('id, name').order('id').range(a, b))),
+    optional(selectAll<DossierDocRow>((a, b) => supabase.from('dossier_documents')
+      .select('dossier_number, kind, title, file_path, document_date, created_at').order('id').range(a, b))),
+    optional(selectAll<DossierQuoteRow>((a, b) => supabase.from('quotes').select(QUOTE_COLS)
+      .not('dossier_number', 'is', null).order('id').range(a, b))),
+    optional(selectAll<DossierInvoiceRow>((a, b) => supabase.from('invoices').select(INVOICE_COLS)
+      .not('dossier_number', 'is', null).order('id').range(a, b))),
+    // Prochaines visites des sites, même si elles portent déjà le numéro de l'année suivante
+    optional(selectAll<UpcomingVisitRow>((a, b) => supabase.from('interventions').select('site_id, scheduled_date')
+      .not('site_id', 'is', null).gte('scheduled_date', today).neq('status', 'terminee').order('id').range(a, b))),
   ])
-  if (visitsRes.error) throw visitsRes.error
-  if (sitesRes.error) throw sitesRes.error
-  const clientName = new Map(((clientsRes.data ?? []) as Array<{ id: string; name: string }>).map((c) => [c.id, c.name]))
 
-  const map = new Map<string, { clients: Set<string>; sites: Set<string>; years: Set<string> }>()
-  const entry = (n: string | null) => {
-    const k = n?.trim()
-    if (!k) return null
-    if (!map.has(k)) map.set(k, { clients: new Set(), sites: new Set(), years: new Set() })
-    return map.get(k)!
-  }
-  type VisitRow = { dossier_number: string | null; client_name: string; site_name: string | null; scheduled_date: string | null; created_at: string }
-  for (const v of (visitsRes.data ?? []) as VisitRow[]) {
-    const e = entry(v.dossier_number)
-    if (!e) continue
-    e.years.add(yearOf(v))
-    if (v.site_name) e.sites.add(v.site_name)
-    if (v.client_name) e.clients.add(v.client_name)
-  }
-  for (const s of (sitesRes.data ?? []) as Array<{ name: string; client_id: string; dossier_number: string | null }>) {
-    const e = entry(s.dossier_number)
-    if (!e) continue
-    e.sites.add(s.name)
-    const c = clientName.get(s.client_id)
-    if (c) e.clients.add(c)
-  }
-  for (const r of [...((quotesRes.data ?? []) as Array<{ dossier_number: string | null; client_name: string }>), ...((invoicesRes.data ?? []) as Array<{ dossier_number: string | null; client_name: string }>)]) {
-    const e = entry(r.dossier_number)
-    if (e && e.clients.size === 0 && r.client_name) e.clients.add(r.client_name)
-  }
-  for (const d of (docsRes.data ?? []) as Array<{ dossier_number: string }>) entry(d.dossier_number)
+  const visitIds = visits.map((v) => v.id)
+  const contractInvoiceIds = visits.map((v) => v.contract_invoice_id ?? '').filter(Boolean)
+  const [reports, quotesByVisit, invoicesByVisit, contractInvoices] = await Promise.all([
+    optional(selectIn<DossierReportRow>(visitIds, (c) => supabase.from('reports').select('intervention_id, completed_at').in('intervention_id', c))),
+    optional(selectIn<DossierQuoteRow>(visitIds, (c) => supabase.from('quotes').select(QUOTE_COLS).in('intervention_id', c))),
+    optional(selectIn<DossierInvoiceRow>(visitIds, (c) => supabase.from('invoices').select(INVOICE_COLS).in('intervention_id', c))),
+    optional(selectIn<{ id: string; status: string }>(contractInvoiceIds, (c) => supabase.from('invoices').select('id, status').in('id', c))),
+  ])
+  const quotes = byId([quotesByNumber, quotesByVisit])
+  // Factures liées à un devis du dossier, sans numéro ni visite
+  const invoicesByQuote = await optional(selectIn<DossierInvoiceRow>(quotes.map((q) => q.id), (c) =>
+    supabase.from('invoices').select(INVOICE_COLS).in('quote_id', c)))
 
-  return Array.from(map.entries())
-    .map(([number, e]) => ({
-      number,
-      clientNames: Array.from(e.clients).sort((a, b) => a.localeCompare(b, 'fr')),
-      siteNames: Array.from(e.sites).sort((a, b) => a.localeCompare(b, 'fr')),
-      years: sortedYears(e.years),
-    }))
-    .sort((a, b) => compareNumbers(a.number, b.number))
+  return sortDossiers(buildDossierSummaries({
+    visits,
+    sites,
+    clientNames: new Map(clients.map((c) => [c.id, c.name])),
+    quotes,
+    invoices: byId([invoicesByNumber, invoicesByVisit, invoicesByQuote]),
+    reports,
+    documents: docs,
+    upcoming,
+    activeContractInvoiceIds: new Set(contractInvoices.filter((f) => f.status !== 'cancelled').map((f) => f.id)),
+    today,
+  }))
 }
 
 /** Le dossier complet d'un N° (une année d'un chantier) */

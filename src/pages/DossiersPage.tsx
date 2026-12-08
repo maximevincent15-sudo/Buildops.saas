@@ -1,17 +1,47 @@
-import { FolderInput, FolderOpen, Search } from 'lucide-react'
+import { FolderInput, FolderOpen, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { listDossiers } from '../features/dossiers/api'
 import { DossierImportModal } from '../features/dossiers/components/DossierImportModal'
 import type { DossierSummary } from '../features/dossiers/api'
-import { matchesSearch } from '../shared/lib/search'
+import { DOSSIER_FILTER_LABELS, dossierMatchReason, matchesDossierFilter, matchesDossierSearch } from '../features/dossiers/summary'
+import type { DossierFilter } from '../features/dossiers/summary'
 
-/** Liste des dossiers (un par N° de dossier), avec recherche par numéro, client ou site */
+const FILTERS: DossierFilter[] = ['all', 'a_planifier', 'faits', 'a_facturer']
+
+const frDate = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')
+const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`
+
+/** État du dossier en quelques pastilles : visites, rapports, facture */
+function DossierBadges({ d }: { d: DossierSummary }) {
+  const { done, planned, toPlan } = d.visits
+  const badges: Array<{ label: string; cls: string }> = []
+  if (done > 0) badges.push({ label: plural(done, 'visite faite', 'visites faites'), cls: 'badge b-grn' })
+  if (planned > 0) badges.push({ label: plural(planned, 'visite planifiée', 'visites planifiées'), cls: 'badge b-blu' })
+  if (toPlan > 0) badges.push({ label: plural(toPlan, 'visite à planifier', 'visites à planifier'), cls: 'badge b-org' })
+  if (d.reportCount > 0) badges.push({ label: plural(d.reportCount, 'rapport', 'rapports'), cls: 'badge b-gry' })
+  if (d.invoice) {
+    const cls = { grn: 'badge b-grn', org: 'badge b-org', red: 'badge b-red', gry: 'badge b-gry' }[d.invoice.tone]
+    badges.push({ label: d.invoice.label, cls })
+  } else if (d.toInvoice) {
+    badges.push({ label: 'Pas de facture', cls: 'badge b-gry' })
+  }
+  if (badges.length === 0) return null
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
+      {badges.map((b) => <span key={b.label} className={b.cls}>{b.label}</span>)}
+    </div>
+  )
+}
+
+/** Liste des dossiers (un par N° de dossier) : recherche sur tout, filtres rapides, état de chaque dossier */
 export function DossiersPage() {
   const [dossiers, setDossiers] = useState<DossierSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<DossierFilter>('all')
+  const [year, setYear] = useState('all')
   const [importOpen, setImportOpen] = useState(false)
   const [flash, setFlash] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -25,10 +55,25 @@ export function DossiersPage() {
     return () => { alive = false }
   }, [reloadKey])
 
-  const filtered = useMemo(
-    () => dossiers.filter((d) => matchesSearch(search, [d.number, ...d.years, ...d.clientNames, ...d.siteNames])),
-    [dossiers, search],
+  const years = useMemo(
+    () => Array.from(new Set(dossiers.flatMap((d) => d.years))).sort().reverse(),
+    [dossiers],
   )
+
+  // Recherche et année d'abord : les compteurs des filtres portent sur ce résultat
+  const searched = useMemo(
+    () => dossiers.filter((d) => (year === 'all' || d.years.includes(year)) && matchesDossierSearch(search, d)),
+    [dossiers, search, year],
+  )
+  const counts = useMemo(() => {
+    const c = {} as Record<DossierFilter, number>
+    for (const f of FILTERS) c[f] = searched.filter((d) => matchesDossierFilter(d, f)).length
+    return c
+  }, [searched])
+  const filtered = useMemo(() => searched.filter((d) => matchesDossierFilter(d, filter)), [searched, filter])
+
+  const hasActiveFilters = search.trim() !== '' || filter !== 'all' || year !== 'all'
+  const clearFilters = () => { setSearch(''); setFilter('all'); setYear('all') }
 
   return (
     <>
@@ -69,14 +114,40 @@ export function DossiersPage() {
 
       <div className="card">
         {dossiers.length > 0 && (
-          <div className="archive-search" style={{ marginBottom: '.8rem' }}>
-            <Search size={14} strokeWidth={2} />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Rechercher un N° de dossier, un client, un site…"
-            />
+          <div className="archive-filters" style={{ marginBottom: '1rem' }}>
+            <div className="archive-search">
+              <Search size={14} strokeWidth={2} />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Rechercher : N° de dossier, client, site, adresse, ville, N° de visite, technicien, devis, facture…"
+              />
+            </div>
+            <div className="archive-pills" style={{ alignItems: 'center' }}>
+              {FILTERS.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  className={`filter-pill${filter === f ? ' on' : ''}`}
+                  onClick={() => setFilter(f)}
+                >
+                  {DOSSIER_FILTER_LABELS[f]} ({counts[f]})
+                </button>
+              ))}
+              {years.length > 1 && (
+                <select value={year} onChange={(e) => setYear(e.target.value)} className="archive-select" aria-label="Année">
+                  <option value="all">Toutes les années</option>
+                  {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                </select>
+              )}
+              {hasActiveFilters && (
+                <button type="button" className="archive-clear" onClick={clearFilters} title="Réinitialiser la recherche et les filtres">
+                  <X size={12} strokeWidth={2.5} />
+                  Effacer les filtres
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -96,28 +167,39 @@ export function DossiersPage() {
         )}
 
         {!loading && !error && dossiers.length > 0 && filtered.length === 0 && (
-          <p className="text-ink-3 text-sm font-light">Aucun dossier ne correspond à « {search} ».</p>
+          <p className="text-ink-3 text-sm font-light">
+            {search.trim()
+              ? <>Aucun dossier ne correspond à « {search} »{filter !== 'all' || year !== 'all' ? ' avec ces filtres' : ''}.</>
+              : 'Aucun dossier avec ces filtres.'}
+          </p>
         )}
 
         {!loading && !error && filtered.length > 0 && (
           <div className="archive-list">
-            {filtered.map((d) => (
-              <Link key={d.number} to={`/dossiers/${encodeURIComponent(d.number)}`} className="archive-row b-acc" style={{ textDecoration: 'none', color: 'inherit' }}>
-                <div className="archive-icon b-acc"><FolderOpen size={14} strokeWidth={2} /></div>
-                <div className="archive-main">
-                  <div className="archive-title">
-                    <strong>{d.number}</strong>
-                    {d.years.length > 0 && <span className="archive-light"> · {d.years.join(', ')}</span>}
-                    {d.clientNames.length > 0 && <span className="archive-light"> — {d.clientNames.join(', ')}</span>}
+            {filtered.map((d) => {
+              const reason = dossierMatchReason(search, d)
+              return (
+                <Link key={d.number} to={`/dossiers/${encodeURIComponent(d.number)}`} className="archive-row b-acc" style={{ textDecoration: 'none', color: 'inherit' }}>
+                  <div className="archive-icon b-acc"><FolderOpen size={14} strokeWidth={2} /></div>
+                  <div className="archive-main">
+                    <div className="archive-title">
+                      <strong>{d.number}</strong>
+                      {d.years.length > 0 && <span className="archive-light"> · {d.years.join(', ')}</span>}
+                      {d.clientNames.length > 0 && <span className="archive-light"> — {d.clientNames.join(', ')}</span>}
+                    </div>
+                    <div className="archive-meta">
+                      {d.siteNames.length === 0
+                        ? 'Aucun site rattaché'
+                        : `${d.siteNames.length} site${d.siteNames.length > 1 ? 's' : ''} : ${d.siteNames.join(', ')}`}
+                      {d.lateVisit && <span style={{ color: 'var(--org)', fontWeight: 400 }}> · Visite prévue le {frDate(d.lateVisit)}, pas encore faite</span>}
+                      {d.nextVisit && <> · Prochaine visite le {frDate(d.nextVisit)}</>}
+                    </div>
+                    {reason && <div className="archive-meta" style={{ color: 'var(--acc)', fontWeight: 400 }}>Trouvé : {reason}</div>}
+                    <DossierBadges d={d} />
                   </div>
-                  <div className="archive-meta">
-                    {d.siteNames.length === 0
-                      ? 'Aucun site rattaché'
-                      : `${d.siteNames.length} site${d.siteNames.length > 1 ? 's' : ''} : ${d.siteNames.join(', ')}`}
-                  </div>
-                </div>
-              </Link>
-            ))}
+                </Link>
+              )
+            })}
           </div>
         )}
       </div>

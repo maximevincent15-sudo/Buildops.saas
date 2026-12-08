@@ -2,7 +2,7 @@ import { Download, ExternalLink, FolderOpen, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '../../auth/store'
-import { matchesSearch } from '../../../shared/lib/search'
+import { matchesDossierSearch } from '../summary'
 import { getDossier, listDossiers } from '../api'
 import type { DossierSummary } from '../api'
 import { exportDossierZip, saveBlob } from '../zip'
@@ -27,7 +27,7 @@ export function DossierArchiveList() {
   }, [])
 
   const filtered = useMemo(
-    () => dossiers.filter((d) => matchesSearch(search, [d.number, ...d.years, ...d.clientNames, ...d.siteNames])),
+    () => dossiers.filter((d) => matchesDossierSearch(search, d)),
     [dossiers, search],
   )
 
@@ -55,7 +55,7 @@ export function DossierArchiveList() {
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Rechercher un N° de dossier, un client, un site…"
+          placeholder="Rechercher : N° de dossier, client, site, adresse, ville, N° de visite, technicien, devis, facture…"
         />
       </div>
 
