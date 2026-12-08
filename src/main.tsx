@@ -25,6 +25,14 @@ window.addEventListener('vite:preloadError', (event) => {
   window.location.reload()
 })
 
+// Champ numérique actif sous la souris : la molette changeait sa valeur
+// (une quantité de 1 devenait 1,034 en faisant défiler un devis). On retire
+// le curseur du champ : la molette fait défiler la page, la valeur ne bouge pas.
+document.addEventListener('wheel', (event) => {
+  const field = document.activeElement
+  if (field instanceof HTMLInputElement && field.type === 'number' && event.target === field) field.blur()
+}, { passive: true })
+
 // Note : les polyfills Node.js (Buffer, process, etc.) requis par
 // @react-pdf/renderer sont fournis par vite-plugin-node-polyfills
 // (configuré dans vite.config.ts).

@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   Download,
   ExternalLink,
+  Eye,
   FileText,
   FolderOpen,
   MapPin,
@@ -23,6 +24,8 @@ import type { QuoteStatus } from '../features/devis/constants'
 import { DOSSIER_DOCUMENT_LABELS, deleteDossierDocument, getDossier } from '../features/dossiers/api'
 import type { DossierDetail, DossierDocument, DossierVisit } from '../features/dossiers/api'
 import { DossierDocumentModal } from '../features/dossiers/components/DossierDocumentModal'
+import { DossierViewer } from '../features/dossiers/components/DossierViewer'
+import { buildViewerItems } from '../features/dossiers/viewer'
 import { exportDossierZip, saveBlob } from '../features/dossiers/zip'
 import { useAuthStore } from '../features/auth/store'
 import { INVOICE_STATUS_BADGE, INVOICE_STATUS_LABEL, displayReference, isCreditNote, netTotalTtc } from '../features/factures/constants'
@@ -93,6 +96,7 @@ export function DossierPage() {
   const [photoLimit, setPhotoLimit] = useState(PHOTOS_STEP)
   const orgName = useAuthStore((s) => s.profile?.organizations?.name ?? '')
   const [zipLabel, setZipLabel] = useState<string | null>(null)
+  const [viewerOpen, setViewerOpen] = useState(false)
 
   async function handleZip() {
     if (!dossier) return
@@ -159,6 +163,7 @@ export function DossierPage() {
   const clientLabel = dossier.clients.map((c) => c.name).join(', ')
   const lastVisit = visits.find((v) => v.intervention.status === 'terminee')
   const nextVisit = [...visits].reverse().find((v) => v.intervention.status !== 'terminee' && v.intervention.scheduled_date)
+  const viewerCount = buildViewerItems(dossier).length
   const isEmpty = sites.length === 0 && visits.length === 0 && quotes.length === 0 && invoices.length === 0 && documents.length === 0
 
   return (
@@ -191,6 +196,16 @@ export function DossierPage() {
         <div className="dash-acts">
           <button type="button" className="btn-sm acc" onClick={() => setDocOpen(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Plus size={14} /> Ajouter un document
+          </button>
+          <button
+            type="button"
+            className="btn-sm"
+            onClick={() => setViewerOpen(true)}
+            disabled={viewerCount === 0}
+            title={viewerCount === 0 ? 'Aucune pièce à afficher pour l\'instant' : 'Voir toutes les pièces du dossier sans rien télécharger'}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            <Eye size={14} /> Aperçu du dossier
           </button>
           <button
             type="button"
@@ -459,6 +474,8 @@ export function DossierPage() {
           </>
         )}
       </Section>
+
+      {viewerOpen && <DossierViewer dossier={dossier} open onClose={() => setViewerOpen(false)} />}
 
       <DossierDocumentModal
         open={docOpen}

@@ -198,7 +198,8 @@ export function dateFromText(text: string): string | null {
 type PdfLib = typeof import('pdfjs-dist')
 let pdfLib: Promise<PdfLib> | null = null
 
-function loadPdfLib(): Promise<PdfLib> {
+/** Moteur PDF (pdf.js), chargé à la première utilisation */
+export function loadPdfLib(): Promise<PdfLib> {
   if (!pdfLib) {
     pdfLib = (async () => {
       const [lib, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')])
