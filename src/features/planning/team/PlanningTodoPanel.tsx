@@ -104,7 +104,7 @@ export function PlanningTodoPanel({
       {tab === 'todo' && (
         <>
           <div className="pt-filters">
-            {([['all', 'Tout'], ['late', 'En retard'], ['urgent', 'Urgent']] as const).map(([k, l]) => (
+            {([['all', 'Tout'], ['late', 'Échéance dépassée'], ['urgent', 'Urgent']] as const).map(([k, l]) => (
               <button key={k} type="button" className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
             ))}
             <button

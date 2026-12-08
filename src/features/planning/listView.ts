@@ -53,6 +53,13 @@ export function isLate(i: Intervention, today: string): boolean {
   return (i.status === 'planifiee' || i.status === 'en_cours') && !!day && day < today
 }
 
+/** Jours écoulés depuis la date prévue d'une visite en retard (0 si elle ne l'est pas) */
+export function daysLate(i: Intervention, today: string): number {
+  if (!isLate(i, today)) return 0
+  const day = dayOf(i)!
+  return Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${day}T12:00:00Z`)) / 86_400_000)
+}
+
 /** Encore à mettre au planning : statut « à planifier » ou pas de date */
 export function isUnscheduled(i: Intervention): boolean {
   return OPEN_STATUSES.has(i.status) && (i.status === 'a_planifier' || !dayOf(i))

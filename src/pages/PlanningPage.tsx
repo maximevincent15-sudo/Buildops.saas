@@ -4,7 +4,7 @@ import { CalendarPlus, CloudDownload, MapPin, PanelRightClose, PanelRightOpen, S
 import { Link } from 'react-router-dom'
 import { QuickActions } from '../shared/ui/QuickActions'
 import { PrepareDayModal } from '../features/planning/components/PrepareDayModal'
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '../features/auth/store'
 import { listAnomalies, updateAnomaly } from '../features/anomalies/api'
 import { ANOMALY_ACTION_LABELS } from '../features/anomalies/schemas'
@@ -38,11 +38,12 @@ import type { PlanningBlock } from '../features/planning/blocksApi'
 import { PlanningEventModal } from '../features/planning/events/PlanningEventModal'
 import { InterventionModal } from '../features/planning/components/InterventionModal'
 import { InterventionSheet } from '../features/planning/components/InterventionSheet'
-import { LIST_TABS, currentWeek, estimatedDue, groupForList, matchesQuery, matchesTab } from '../features/planning/listView'
+import { LIST_TABS, currentWeek, daysLate, estimatedDue, groupForList, isLate, matchesQuery, matchesTab } from '../features/planning/listView'
 import { interventionAddress } from '../features/planning/address'
 import type { ListTab } from '../features/planning/listView'
 import { normalizeSearch } from '../shared/lib/search'
 import { InterventionRowActions } from '../features/planning/components/InterventionRowActions'
+import { LateVisitActions, PaperReportModal, ReplanModal } from '../features/planning/components/LateVisitModals'
 import { InterventionStatusBadge } from '../features/planning/components/InterventionStatusBadge'
 import { PlanningDayView } from '../features/planning/components/PlanningDayView'
 import { PlanningMonthView } from '../features/planning/components/PlanningMonthView'
@@ -90,6 +91,10 @@ function formatDate(d: string | null) {
   } catch {
     return d
   }
+}
+
+function lateLabel(days: number): string {
+  return `${days} jour${days > 1 ? 's' : ''} de retard`
 }
 
 export function PlanningPage() {
@@ -151,6 +156,11 @@ export function PlanningPage() {
   // Événements d'agenda (visio, rendez-vous…) : « + » sur chaque jour
   const [events, setEvents] = useState<PlanningBlock[]>([])
   const [eventModal, setEventModal] = useState<{ event: PlanningBlock | null; date: string; key: number } | null>(null)
+  // Visites en retard : replanifier, ou clôturer avec le rapport papier (administrateurs)
+  const [replanFor, setReplanFor] = useState<Intervention | null>(null)
+  const [paperFor, setPaperFor] = useState<Intervention | null>(null)
+  const isAdmin = (profile?.user_role ?? 'admin') === 'admin'
+  const listRef = useRef<HTMLDivElement>(null)
 
   function setView(v: ViewMode) {
     setViewState(v)
@@ -253,7 +263,12 @@ export function PlanningPage() {
     () => new Map(follows.map((f) => [f.intervention.id, f.anomalies.length])),
     [follows],
   )
-  const lateCount = todos.filter((t) => t.late).length
+  function showLateList() {
+    setListTab('late')
+    setListQuery('')
+    setListTech('all')
+    window.setTimeout(() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
+  }
 
   function focusPanel(tab: PanelTab) {
     setView('team')
@@ -378,6 +393,8 @@ export function PlanningPage() {
   const mineOnly = !!myTechnicianId && mine
   // (binôme : celles où il est équipier comptent aussi)
   const shown = mineOnly ? interventions.filter((i) => isAssignedTo(i, myTechnicianId)) : interventions
+  // « En retard » partout = visite prévue à une date passée, pas faite (même définition que l'onglet de la liste)
+  const lateCount = shown.filter((i) => isLate(i, today)).length
 
   // Liste classée : onglet + recherche + technicien, sans date d'abord puis par mois
   const week = currentWeek()
@@ -419,17 +436,19 @@ export function PlanningPage() {
             <div className="dash-sub">Aucune intervention pour le moment</div>
           ) : (
             <div className="pt-summary">
+              <button
+                type="button"
+                className={`pt-chip red${lateCount === 0 ? ' zero' : ''}`}
+                onClick={showLateList}
+                title="Visites prévues à une date passée et pas faites"
+              >
+                <b>{lateCount}</b> en retard
+              </button>
               <button type="button" className={`pt-chip acc${todos.length === 0 ? ' zero' : ''}`} onClick={() => focusPanel('todo')}>
                 <b>{todos.length}</b> à planifier
               </button>
-              <button type="button" className={`pt-chip red${lateCount === 0 ? ' zero' : ''}`} onClick={() => focusPanel('todo')}>
-                <b>{lateCount}</b> en retard
-              </button>
               <button type="button" className={`pt-chip org${follows.length === 0 ? ' zero' : ''}`} onClick={() => focusPanel('follow')}>
                 <b>{follows.length}</b> suite{follows.length > 1 ? 's' : ''} à décider
-              </button>
-              <button type="button" className={`pt-chip red${noReports.length === 0 ? ' zero' : ''}`} onClick={() => focusPanel('norep')}>
-                <b>{noReports.length}</b> sans rapport
               </button>
             </div>
           )}
@@ -619,7 +638,7 @@ export function PlanningPage() {
           </div>
 
           {/* ═══ Liste des interventions (en bas, toujours visible) ═══ */}
-          <div className="card">
+          <div className="card" ref={listRef} style={{ scrollMarginTop: 16 }}>
             <div className="card-top">
               <span className="card-title">{mineOnly ? 'Mes interventions' : 'Interventions'} ({listItems.length})</span>
               <span className="text-ink-3 text-xs font-light">
@@ -684,6 +703,13 @@ export function PlanningPage() {
                   <tr className="dtbl-group">
                     <td colSpan={8} style={{ background: g.key === 'late' ? 'var(--red-lt)' : 'var(--bg)', fontSize: 12, fontWeight: 700, color: g.key === 'late' ? 'var(--red)' : 'var(--ink2)', textTransform: 'uppercase', letterSpacing: '.04em', padding: '.45rem .75rem' }}>
                       {g.label} <span style={{ fontWeight: 500, color: 'var(--ink3)' }}>· {g.count}</span>
+                      {g.key === 'late' && (
+                        <span style={{ display: 'block', textTransform: 'none', letterSpacing: 0, fontWeight: 400, fontSize: '.74rem', color: 'var(--ink2)', marginTop: 3 }}>
+                          {isAdmin
+                            ? "Ces visites devaient être faites et n'ont pas de rapport : replanifiez-les, ou clôturez-les avec le rapport papier."
+                            : "Ces visites devaient être faites et n'ont pas de rapport : replanifiez-les, ou finissez le rapport."}
+                        </span>
+                      )}
                     </td>
                   </tr>
                   {g.items.map((i) => (
@@ -771,7 +797,12 @@ export function PlanningPage() {
                     <td>{formatEquipmentTypesShort(i)}</td>
                     <td>{technicianLabel(i) ?? '—'}</td>
                     <td>
-                      {i.scheduled_date ? formatDate(i.scheduled_date) : dueById.get(i.id) ? (
+                      {i.scheduled_date && isLate(i, today) ? (
+                        <>
+                          <span style={{ color: 'var(--red)', fontWeight: 600 }}>{formatDate(i.scheduled_date)}</span>
+                          <span style={{ display: 'block', fontSize: '.68rem', color: 'var(--red)', marginTop: 2 }}>{lateLabel(daysLate(i, today))}</span>
+                        </>
+                      ) : i.scheduled_date ? formatDate(i.scheduled_date) : dueById.get(i.id) ? (
                         <span style={{ color: dueById.get(i.id)! < today ? 'var(--red)' : 'var(--ink2)', fontSize: '.8rem' }} title="Échéance estimée : dernière visite du site + fréquence du contrôle">
                           Échéance {formatDate(dueById.get(i.id)!)}
                         </span>
@@ -779,7 +810,13 @@ export function PlanningPage() {
                     </td>
                     <td>{INTERVENTION_PRIORITIES[i.priority as InterventionPriority] ?? i.priority}</td>
                     <td><InterventionStatusBadge status={i.status} /></td>
-                    <td><InterventionRowActions intervention={i} onChanged={() => void load()} /></td>
+                    <td>
+                      {isLate(i, today) ? (
+                        <LateVisitActions intervention={i} isAdmin={isAdmin} onReplan={setReplanFor} onPaper={setPaperFor} />
+                      ) : (
+                        <InterventionRowActions intervention={i} onChanged={() => void load()} />
+                      )}
+                    </td>
                   </tr>
                   ))}
                   </Fragment>
@@ -812,7 +849,9 @@ export function PlanningPage() {
                         {i.site_name && <div className="plan-card-site">{i.site_name}</div>}
                         <div className="plan-card-meta">
                           <span>
-                            {i.scheduled_date
+                            {i.scheduled_date && isLate(i, today)
+                              ? <span style={{ color: 'var(--red)', fontWeight: 600 }}>{formatDate(i.scheduled_date)} · {lateLabel(daysLate(i, today))}</span>
+                              : i.scheduled_date
                               ? formatDate(i.scheduled_date)
                               : due
                                 ? <span style={{ color: due < today ? 'var(--red)' : undefined }}>Échéance {formatDate(due)}</span>
@@ -835,7 +874,11 @@ export function PlanningPage() {
                               }
                             />
                           )}
-                          <InterventionRowActions intervention={i} onChanged={() => void load()} />
+                          {isLate(i, today) ? (
+                            <LateVisitActions intervention={i} isAdmin={isAdmin} onReplan={setReplanFor} onPaper={setPaperFor} />
+                          ) : (
+                            <InterventionRowActions intervention={i} onChanged={() => void load()} />
+                          )}
                         </div>
                       </div>
                     )
@@ -862,6 +905,42 @@ export function PlanningPage() {
         onChanged={() => void load()}
         intervention={editing}
       />
+
+      {replanFor && (
+        <ReplanModal
+          intervention={replanFor}
+          technicians={technicians}
+          interventions={interventions}
+          today={today}
+          onClose={() => setReplanFor(null)}
+          onDone={(updated) => {
+            const before = replanFor
+            setReplanFor(null)
+            setInterventions((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
+            // Le technicien reçoit le détail par mail, comme pour un déplacement dans le planning
+            notifyAssignmentIfNeeded(before, updated)
+            showToast(`✓ ${updated.reference} replanifiée au ${formatDate(updated.scheduled_date)}${technicianLabel(updated) ? ` · ${technicianLabel(updated)}` : ''}`)
+          }}
+        />
+      )}
+
+      {paperFor && (
+        <PaperReportModal
+          intervention={paperFor}
+          today={today}
+          onClose={() => setPaperFor(null)}
+          onDone={(r) => {
+            const ref = paperFor.reference
+            setPaperFor(null)
+            const warnings = [
+              !r.pdf && 'PDF à refaire depuis le rapport',
+              r.fileGiven && !r.scan && 'scan non rangé, ajoutez-le depuis le dossier',
+            ].filter(Boolean)
+            showToast(`✓ ${ref} clôturée avec le rapport papier${warnings.length ? ` (${warnings.join(' ; ')})` : ''}`, warnings.length > 0)
+            void load()
+          }}
+        />
+      )}
 
       {sheet && (
         <InterventionSheet

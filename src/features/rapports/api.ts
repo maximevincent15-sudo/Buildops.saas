@@ -126,6 +126,15 @@ export async function setReportConformity(
   if (error) throw error
 }
 
+/** Rapport repris d'un rapport papier : le PDF le dit au lieu de « Signé électroniquement » */
+export async function markReportFromPaper(reportId: string): Promise<void> {
+  const { error } = await supabase
+    .from('reports')
+    .update({ from_paper: true })
+    .eq('id', reportId)
+  if (error) throw error
+}
+
 export async function setReportPdfUrl(reportId: string, pdfUrl: string): Promise<void> {
   const { error } = await supabase
     .from('reports')

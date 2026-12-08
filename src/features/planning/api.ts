@@ -189,6 +189,40 @@ export async function scheduleIntervention(
   return normalizeIntervention(data as Intervention)
 }
 
+/**
+ * Visite en retard (prévue à une date passée, pas faite) : nouvelle date et,
+ * au besoin, nouveau technicien. Une visite commencée repasse « planifiée » ;
+ * ce qui a déjà été saisi (contrôles, brouillon du rapport) est gardé.
+ */
+export async function rescheduleVisit(
+  id: string,
+  target: {
+    date: string
+    technicianId: string | null
+    technicianName: string | null
+    /** Retirer l'équipier (visite non assignée, ou l'équipier devient le technicien) */
+    clearCoTechnician?: boolean
+  },
+): Promise<Intervention> {
+  const { data, error } = await supabase
+    .from('interventions')
+    .update({
+      scheduled_date: target.date,
+      technician_id: target.technicianId,
+      technician_name: target.technicianName,
+      ...(target.clearCoTechnician ? { co_technician_id: null, co_technician_name: null } : {}),
+      status: 'planifiee',
+      started_at: null,
+    })
+    .eq('id', id)
+    .in('status', ['planifiee', 'en_cours'])
+    .select()
+    .maybeSingle()
+  if (error) throw error
+  if (!data) throw new Error('Cette visite a déjà été terminée : rechargez la page.')
+  return normalizeIntervention(data as Intervention)
+}
+
 export async function deleteIntervention(id: string): Promise<void> {
   const { error } = await supabase
     .from('interventions')
