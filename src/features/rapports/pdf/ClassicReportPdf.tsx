@@ -456,7 +456,9 @@ function ClassicReportPdfContent({
               <Text style={styles.boxLabel}>{intervention.co_technician_name ? 'Les vérificateurs' : 'Le vérificateur'}</Text>
               <Text style={styles.boxStrong}>{pdfText(technicianLabel(intervention)) || '—'}</Text>
               <Text style={styles.boxLine}>{pdfText(organizationName)}</Text>
-              <Text style={[styles.boxLine, { marginTop: 4 }]}>Rapport clos le {completedLabel}</Text>
+              <Text style={[styles.boxLine, { marginTop: 4 }]}>
+                {report.from_paper ? `Rapport papier du ${frDate(report.completed_at)}, repris dans Firovia` : `Rapport clos le ${completedLabel}`}
+              </Text>
             </View>
             <View style={styles.signBox}>
               <Text style={styles.boxLabel}>Le représentant du client</Text>

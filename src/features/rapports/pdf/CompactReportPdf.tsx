@@ -357,7 +357,9 @@ function CompactContent({
           <View style={{ flex: 1, borderWidth: 0.5, borderStyle: 'solid', borderColor: c.border, borderRadius: 4, padding: 7 }}>
             <Text style={s.th}>{intervention.co_technician_name ? 'Techniciens' : 'Technicien'}</Text>
             <Text style={{ fontSize: 9, fontFamily: 'Helvetica-Bold', marginTop: 2 }}>{technicianLabel(intervention) ?? '—'}</Text>
-            <Text style={[s.small, { marginTop: 2 }]}>Signé électroniquement le {completedLabel}</Text>
+            {report.from_paper
+              ? <Text style={[s.small, { marginTop: 2 }]}>Rapport établi sur papier{visitDate ? ` le ${visitDate}` : ''} · repris dans Firovia</Text>
+              : <Text style={[s.small, { marginTop: 2 }]}>Signé électroniquement le {completedLabel}</Text>}
           </View>
           {(clientSigned || report.signature_status === 'client_refused') && (
             <View style={{ flex: 1, borderWidth: 0.5, borderStyle: 'solid', borderColor: report.signature_status === 'client_refused' ? c.red : c.border, borderRadius: 4, padding: 7 }}>

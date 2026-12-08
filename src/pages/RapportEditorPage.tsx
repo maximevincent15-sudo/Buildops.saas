@@ -198,6 +198,8 @@ export function RapportEditorPage() {
   const [sentAt, setSentAt] = useState<string | null>(null)
   // Réouverture d'un rapport finalisé (administrateurs)
   const [reopenedAt, setReopenedAt] = useState<string | null>(null)
+  // Rapport repris d'un rapport papier (historique) : le PDF le dit au lieu de « signé électroniquement »
+  const [fromPaper, setFromPaper] = useState(false)
   const [reopenedBy, setReopenedBy] = useState<string | null>(null)
   // Clôture faite sans réseau, en attente de finalisation (PDF, envoi)
   const [pendingClose, setPendingClose] = useState<PendingFinalize | null>(null)
@@ -301,6 +303,7 @@ export function RapportEditorPage() {
           setSentToEmail(report.sent_to_email ?? null)
           setSentAt(report.sent_at ?? null)
           setReopenedAt(report.reopened_at ?? null)
+          setFromPaper(report.from_paper ?? false)
           setReopenedBy(report.reopened_by_name ?? null)
           setWorkOrder(report.work_order ?? null)
           if (report.equipment_type) {
@@ -561,6 +564,7 @@ export function RapportEditorPage() {
       completed_at: completedAt ?? new Date().toISOString(),
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
+      from_paper: fromPaper,
     }
   }
 
@@ -1720,7 +1724,9 @@ export function RapportEditorPage() {
         <div style={{ display: 'flex', gap: '.7rem', marginTop: '1.5rem', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <p className="text-ink-3 text-xs font-light" style={{ margin: 0 }}>
-              Ce rapport a été finalisé le {format(new Date(completedAt!), 'd MMMM yyyy à HH:mm', { locale: fr })}.
+              {fromPaper
+                ? `Rapport papier du ${format(new Date(completedAt!), 'd MMMM yyyy', { locale: fr })}, repris dans Firovia.`
+                : `Ce rapport a été finalisé le ${format(new Date(completedAt!), 'd MMMM yyyy à HH:mm', { locale: fr })}.`}
             </p>
             {sentAt && sentToEmail && (
               <p className="text-grn text-xs" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>

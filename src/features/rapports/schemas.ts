@@ -102,6 +102,11 @@ export type Report = {
   reopened_by_name?: string | null
   /** Conformité figée à la finalisation (null = rapport antérieur ou incomplet) */
   is_conform?: boolean | null
+  /**
+   * Rapport repris d'un rapport papier (historique d'un client) : la visite a
+   * été faite sur papier, le PDF ne dit donc pas « signé électroniquement ».
+   */
+  from_paper?: boolean
   /** Bon d'intervention (saisie en plus du rapport, signature, PDF) */
   work_order?: import('./workOrder').WorkOrder | null
   anomaly_count?: number | null

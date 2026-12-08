@@ -503,6 +503,11 @@ function ReportPdfContent({
     const d = safeParseDate(report.completed_at)
     return d ? format(d, "d MMMM yyyy 'à' HH:mm", { locale: fr }) : '—'
   })()
+  // Rapport papier repris : la date seule (l'heure de saisie n'a pas de sens)
+  const completedDay = (() => {
+    const d = safeParseDate(report.completed_at)
+    return d ? format(d, 'd MMMM yyyy', { locale: fr }) : '—'
+  })()
 
   // Si `sections` est vide (ex: rapport legacy, ou appel direct avec ancien format),
   // on reconstitue depuis report.checklist.
@@ -1136,14 +1141,14 @@ function ReportPdfContent({
                 {technicianLabel(intervention) ?? '—'}
               </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                <View style={{ paddingVertical: 2, paddingHorizontal: 6, backgroundColor: colors.grnLt, borderRadius: 3 }}>
-                  <Text style={{ fontSize: 7, fontFamily: 'Helvetica-Bold', color: colors.grn }}>
-                    Signé électroniquement
+                <View style={{ paddingVertical: 2, paddingHorizontal: 6, backgroundColor: report.from_paper ? colors.gryLt : colors.grnLt, borderRadius: 3 }}>
+                  <Text style={{ fontSize: 7, fontFamily: 'Helvetica-Bold', color: report.from_paper ? colors.gry : colors.grn }}>
+                    {report.from_paper ? 'Rapport papier' : 'Signé électroniquement'}
                   </Text>
                 </View>
               </View>
               <Text style={{ fontSize: 7, color: colors.ink3, marginTop: 4 }}>
-                Le {completedLabel} — Firovia
+                {report.from_paper ? `Établi sur papier le ${completedDay} — repris dans Firovia` : `Le ${completedLabel} — Firovia`}
               </Text>
             </View>
 
@@ -1175,8 +1180,10 @@ function ReportPdfContent({
             }}
           >
             <Text style={{ fontSize: 7, color: '#3A4E7A', lineHeight: 1.4 }}>
-              Rapport généré électroniquement le {completedLabel}.
-              Identifiant unique : {intervention.reference}.
+              {report.from_paper
+                ? `Rapport repris dans Firovia d'après le rapport papier du ${completedDay}.`
+                : `Rapport généré électroniquement le ${completedLabel}.`}
+              {' '}Identifiant unique : {intervention.reference}.
               {clientHasSigned(report)
                 ? ' La signature apposée par le représentant client atteste de la prise de connaissance du présent rapport et de ses constats.'
                 : ''}
