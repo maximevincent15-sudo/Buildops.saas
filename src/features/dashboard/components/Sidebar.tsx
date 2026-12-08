@@ -32,6 +32,8 @@ import { useAuthStore } from '../../auth/store'
 import { listExpenses } from '../../expenses/api'
 import { listOvertime } from '../../overtime/api'
 import { listInterventions } from '../../planning/api'
+import { needsAction } from '../../planning/listView'
+import { todayIso } from '../../planning/team/teamUtils'
 import { computeVehicleAlerts } from '../../vehicles/api'
 import { listInvoices } from '../../factures/api'
 import { docEffectiveStatus, isCreditNote } from '../../factures/constants'
@@ -154,7 +156,9 @@ export function Sidebar({ open = false }: { open?: boolean }) {
     ])
       .then(([all, alerts, expenses, overtime, vehicleAlerts, invoices, anomaliesCount, contractAlerts]) => {
         if (!alive) return
-        const planning = all.filter((i) => i.status === 'a_planifier' || i.status === 'planifiee').length
+        // Planning : seulement ce qui demande une action (en retard ou à planifier), pas les visites de l'an prochain
+        const today = todayIso()
+        const planning = all.filter((i) => needsAction(i, today)).length
         const rapports = all.filter((i) => i.status === 'en_cours').length
         const urgent = (days: number) => {
           const sev = classifyAlert(days)

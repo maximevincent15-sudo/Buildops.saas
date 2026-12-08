@@ -1,5 +1,6 @@
 import type { Technician } from '../../technicians/schemas'
 import type { Intervention } from '../schemas'
+import { PLANNING_HORIZON_DAYS } from '../listView'
 
 /**
  * Logique du planning « Équipe » : dates de la semaine, horaires, statuts
@@ -153,8 +154,8 @@ export function assignmentAfterDrop(
 
 // ─── Statuts opérationnels ──────────────────────────────────────────────
 
-/** Horizon au-delà duquel une visite préventive non assignée n'est pas encore « à planifier ». */
-const TODO_HORIZON_DAYS = 45
+/** Horizon au-delà duquel une visite préventive non assignée n'est pas encore « à planifier » (le même que la liste) */
+const TODO_HORIZON_DAYS = PLANNING_HORIZON_DAYS
 
 export type TodoItem = {
   intervention: Intervention

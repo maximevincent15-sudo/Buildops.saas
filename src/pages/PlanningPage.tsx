@@ -387,8 +387,8 @@ export function PlanningPage() {
   const tabCounts = new Map(LIST_TABS.map((tb) => [tb.key, listBase.filter((i) => matchesTab(i, tb.key, today, week)).length]))
   const listItems = listBase.filter((i) => matchesTab(i, listTab, today, week))
   const dueById = new Map(listItems.filter((i) => !i.scheduled_date).map((i) => [i.id, estimatedDue(i, interventions)]))
-  // Les plus récentes en haut, sauf « Cette semaine » (lundi → vendredi)
-  const listGroups = groupForList(listItems, dueById, listTab !== 'week')
+  // « À faire » : en retard, à planifier, puis du plus proche au plus lointain ; terminées : les plus récentes en haut
+  const listGroups = groupForList(listItems, dueById, listTab, today)
   const listKey = `${listTab}|${listQ}|${listTech}|${mineOnly}`
   const listLimit = listMore.key === listKey ? listMore.n : 50
   // Groupes affichés : les listLimit premières lignes, intertitres compris
@@ -682,7 +682,7 @@ export function PlanningPage() {
                 {visibleGroups.map((g) => (
                   <Fragment key={g.key}>
                   <tr className="dtbl-group">
-                    <td colSpan={8} style={{ background: 'var(--bg)', fontSize: 12, fontWeight: 700, color: 'var(--ink2)', textTransform: 'uppercase', letterSpacing: '.04em', padding: '.45rem .75rem' }}>
+                    <td colSpan={8} style={{ background: g.key === 'late' ? 'var(--red-lt)' : 'var(--bg)', fontSize: 12, fontWeight: 700, color: g.key === 'late' ? 'var(--red)' : 'var(--ink2)', textTransform: 'uppercase', letterSpacing: '.04em', padding: '.45rem .75rem' }}>
                       {g.label} <span style={{ fontWeight: 500, color: 'var(--ink3)' }}>· {g.count}</span>
                     </td>
                   </tr>
