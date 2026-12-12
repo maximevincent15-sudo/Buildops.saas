@@ -7,6 +7,7 @@ import { useSubscription } from '../../features/billing/hooks'
 import { IdleLogout } from '../../features/auth/components/IdleLogout'
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary'
 import { OfflineBanner } from '../../shared/ui/OfflineBanner'
+import { HelpBubble } from '../../features/help/HelpBubble'
 
 // Pages accessibles même quand l'essai est expiré ou l'abonnement terminé
 const ALLOWED_WHEN_BLOCKED = ['/abonnement']
@@ -47,6 +48,8 @@ export function DashboardLayout() {
         </ErrorBoundary>
       </main>
       <IdleLogout />
+      {/* Bulle d'aide en bas à droite : questions fréquentes + contact */}
+      <HelpBubble />
     </>
   )
 }
