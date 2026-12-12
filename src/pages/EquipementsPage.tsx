@@ -12,6 +12,7 @@ import { EquipmentUnitModal } from '../features/equipment/components/EquipmentUn
 import { LabelsModal } from '../features/equipment/components/LabelsModal'
 import { QrScanner } from '../features/equipment/components/QrScanner'
 import { SiteModal } from '../features/equipment/components/SiteModal'
+import { SiteSafetyCard } from '../features/equipment/components/SiteSafetyCard'
 import {
   EQUIPMENT_FAMILIES,
   EQUIPMENT_FAMILY_LABELS,
@@ -446,6 +447,19 @@ export function EquipementsPage() {
           </button>
         )}
       </div>
+
+      {/* Moyens de secours du site sélectionné (page du rapport, pistes de devis) */}
+      {siteFilter !== 'all' && sitesById.get(siteFilter) && (
+        <div style={{ marginBottom: '1rem' }}>
+          <SiteSafetyCard
+            key={siteFilter}
+            flush
+            siteId={siteFilter}
+            initial={sitesById.get(siteFilter)!.safety_systems}
+            onSaved={(systems) => setSites((prev) => prev.map((x) => (x.id === siteFilter ? { ...x, safety_systems: systems } : x)))}
+          />
+        </div>
+      )}
 
       <div className="card">
         {loading && (

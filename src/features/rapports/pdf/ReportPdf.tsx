@@ -15,6 +15,8 @@ import {
 } from '../../../shared/constants/interventions'
 import type { EquipmentType } from '../../../shared/constants/interventions'
 import { EQUIPMENT_FAMILIES } from '../../equipment/schemas'
+import { SITE_SAFETY_PDF_INTRO, SITE_SAFETY_PDF_NOTE, SITE_SAFETY_PDF_TITLE } from '../../equipment/siteSafety'
+import type { SiteSafetyPdfRow } from '../../equipment/siteSafety'
 import type { InvoicingSettings } from '../../parametres/api'
 import { PdfLogo } from '../../parametres/pdf/PdfLogo'
 import { clientInfoLines } from './clientInfo'
@@ -481,6 +483,8 @@ type Props = {
   fullPhotos?: FullPhotoGroup[]
   /** N° de dossier du site (si renseigné). */
   dossierNumber?: string | null
+  /** Moyens de secours du site : qui entretient chaque famille (si renseigné) */
+  siteSafety?: SiteSafetyPdfRow[]
 }
 
 /** Rapport PDF standard (textes nettoyés pour la police du PDF : « CO₂ »…) */
@@ -491,7 +495,7 @@ export function ReportPdf(props: Props) {
 function ReportPdfContent({
   intervention, report, sections, organizationName,
   unitEntries, settings, anomalyEntries,
-  interventionType, nextInterventionDate, clientNumber, dossierNumber, clientInfo, fullPhotos,
+  interventionType, nextInterventionDate, clientNumber, dossierNumber, clientInfo, fullPhotos, siteSafety,
 }: Props) {
   const interventionEquipsLabel = formatEquipmentTypes(intervention.equipment_types)
 
@@ -1125,6 +1129,23 @@ function ReportPdfContent({
                 <Image key={photo.path} src={pdfImageSrc(photo.url)} style={styles.photo} />
               ))}
             </View>
+          </View>
+        ) : null}
+
+        {/* MOYENS DE SECOURS DU SITE — qui entretient chaque famille */}
+        {siteSafety && siteSafety.length > 0 ? (
+          <View style={styles.section} wrap={false}>
+            <Text style={styles.sectionTitle}>{SITE_SAFETY_PDF_TITLE}</Text>
+            <Text style={{ fontSize: 8, color: colors.ink3, marginBottom: 4 }}>{SITE_SAFETY_PDF_INTRO}</Text>
+            {siteSafety.map((r) => (
+              <View key={r.label} style={{ flexDirection: 'row', paddingVertical: 2.5, borderBottomWidth: 0.5, borderBottomStyle: 'solid', borderBottomColor: colors.border }}>
+                <Text style={{ width: '45%', fontSize: 9 }}>{r.label}</Text>
+                <Text style={{ width: '55%', fontSize: 9, fontFamily: r.status === 'aucun' ? 'Helvetica-Bold' : 'Helvetica', color: r.status === 'aucun' ? colors.org : colors.ink }}>{r.text}</Text>
+              </View>
+            ))}
+            {siteSafety.some((r) => r.status === 'aucun') && (
+              <Text style={{ fontSize: 8, color: colors.ink2, marginTop: 4 }}>{SITE_SAFETY_PDF_NOTE}</Text>
+            )}
           </View>
         ) : null}
 

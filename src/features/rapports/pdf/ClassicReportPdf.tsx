@@ -14,6 +14,7 @@ import type { AnomalyPdfEntry, ReportPdfProps, UnitReportEntry } from './ReportP
 import { clientInfoLines } from './clientInfo'
 import { FullPhotosPages } from './FullPhotosPages'
 import { visitDateSource } from './reportDates'
+import { SITE_SAFETY_PDF_INTRO, SITE_SAFETY_PDF_NOTE, SITE_SAFETY_PDF_TITLE } from '../../equipment/siteSafety'
 
 /**
  * Rapport d'intervention au format « compte rendu de vérification
@@ -141,7 +142,7 @@ function ClassicReportPdfContent({
   intervention, report, sections, organizationName,
   unitEntries = [], settings, anomalyEntries = [],
   interventionType, clientNumber, dossierNumber, clientInfo, fullPhotos,
-  previousVisitDate, clientAddress, technicianQualifications = [],
+  previousVisitDate, clientAddress, technicianQualifications = [], siteSafety = [],
 }: Props) {
   const clientName = clientInfo?.name || intervention.client_name
   const clientDetails = clientInfo ? clientInfoLines(clientInfo) : [clientAddress?.trim()].filter(Boolean)
@@ -441,6 +442,26 @@ function ClassicReportPdfContent({
             <View style={styles.photos}>
               {generalPhotos.map((p, i) => <Image key={`ph-${i}`} src={pdfImageSrc(p.url)} style={styles.photo} />)}
             </View>
+          </View>
+        )}
+
+        {siteSafety.length > 0 && (
+          <View style={styles.section} wrap={false}>
+            <Text style={styles.sectionTitle}>Annexe {generalPhotos.length > 0 ? 4 : 3} — {SITE_SAFETY_PDF_TITLE}</Text>
+            <Text style={styles.note}>{SITE_SAFETY_PDF_INTRO}</Text>
+            <View style={styles.th}>
+              <Text style={[styles.thCell, { width: '45%' }]}>Moyen de secours</Text>
+              <Text style={[styles.thCell, { width: '55%' }]}>Entretien</Text>
+            </View>
+            {siteSafety.map((r) => (
+              <View key={r.label} style={styles.tr}>
+                <Text style={[styles.td, { width: '45%' }]}>{pdfText(r.label)}</Text>
+                <Text style={[styles.td, { width: '55%', fontFamily: r.status === 'aucun' ? 'Helvetica-Bold' : 'Helvetica' }]}>{pdfText(r.text)}</Text>
+              </View>
+            ))}
+            {siteSafety.some((r) => r.status === 'aucun') && (
+              <Text style={[styles.note, { marginTop: 5 }]}>{SITE_SAFETY_PDF_NOTE}</Text>
+            )}
           </View>
         )}
 

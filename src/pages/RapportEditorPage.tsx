@@ -64,7 +64,7 @@ import { getClientNumber } from '../features/clients/api'
 import { getInvoicingSettings } from '../features/parametres/api'
 import { listAnomaliesForIntervention } from '../features/anomalies/api'
 import { ACTIVE_ANOMALY_STATUSES, ANOMALY_ACTION_LABELS } from '../features/anomalies/schemas'
-import { listEquipmentUnitsByIds, listZones, markUnitsNotChecked } from '../features/equipment/api'
+import { getSite, listEquipmentUnitsByIds, listZones, loadSiteSafetyPdfRows, markUnitsNotChecked } from '../features/equipment/api'
 import { flushQueue, getPendingCount } from '../features/equipment/offlineQueue'
 import { getOfflineUser, getQueueCounts, isOffline } from '../shared/lib/offline/state'
 import { getPendingFinalize, isFinalizeInProgress, queuePendingFinalize, removePendingFinalize } from '../features/rapports/deferredFinalize'
@@ -72,6 +72,9 @@ import type { PendingFinalize } from '../features/rapports/deferredFinalize'
 import { sendReportToClientRecipients } from '../features/rapports/autoSend'
 import { flushOfflineQueue } from '../shared/lib/offline/sync'
 import { EQUIPMENT_FAMILIES, EQUIPMENT_FAMILY_LABELS } from '../features/equipment/schemas'
+import type { Site } from '../features/equipment/schemas'
+import { SiteSafetyCard } from '../features/equipment/components/SiteSafetyCard'
+import { countFilledSafety, parseSafetySystems } from '../features/equipment/siteSafety'
 import { QuoteModal } from '../features/devis/components/QuoteModal'
 import { familiesForTypes, unitRepere } from '../features/equipment/identification'
 import { useModuleEnabled } from '../features/parametres/modules'
@@ -193,6 +196,18 @@ export function RapportEditorPage() {
       .catch(() => { if (alive) setVisitInvoice(undefined) })
     return () => { alive = false }
   }, [interventionId, facturesEnabled, completedAt])
+  // Fiche du site (moyens de secours : qui entretient chaque famille)
+  const [siteRow, setSiteRow] = useState<Site | null>(null)
+  const visitSiteId = intervention?.site_id ?? null
+  useEffect(() => {
+    // Sans site : rien à charger (la carte vérifie que la fiche est celle du site de la visite)
+    if (!visitSiteId) return
+    let alive = true
+    getSite(visitSiteId)
+      .then((site) => { if (alive) setSiteRow(site) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [visitSiteId])
   const [sendOpen, setSendOpen] = useState(false)
   const [sentToEmail, setSentToEmail] = useState<string | null>(null)
   const [sentAt, setSentAt] = useState<string | null>(null)
@@ -655,6 +670,7 @@ export function RapportEditorPage() {
         ? INTERVENTION_TYPE_LABELS[intervention.intervention_type]
         : null,
       fullPhotos,
+      siteSafety: await loadSiteSafetyPdfRows(intervention!.site_id),
     }
     // Modèle choisi dans Paramètres : compte rendu classique ou rapport Firovia
     return invoicingSettings?.report_template === 'classic'
@@ -1539,6 +1555,17 @@ export function RapportEditorPage() {
             readOnly={isCompleted}
           />
         </div>
+      )}
+
+      {/* Moyens de secours du site : qui entretient chaque famille (page du rapport, pistes de devis) */}
+      {intervention.site_id && siteRow && siteRow.id === intervention.site_id && (!isCompleted || countFilledSafety(parseSafetySystems(siteRow.safety_systems)) > 0) && (
+        <SiteSafetyCard
+          key={intervention.site_id}
+          siteId={intervention.site_id}
+          initial={siteRow.safety_systems}
+          readOnly={isCompleted}
+          onSaved={(systems) => setSiteRow((prev) => (prev ? { ...prev, safety_systems: systems } : prev))}
+        />
       )}
 
       <div className="card" style={{ marginTop: '1rem' }}>

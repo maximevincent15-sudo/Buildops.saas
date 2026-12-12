@@ -17,6 +17,8 @@ import type {
 } from './schemas'
 import { VERDICT_TO_UNIT_STATUS } from './schemas'
 import { DEFAULT_OPERATIONS } from './operations'
+import { siteSafetyPdfRows } from './siteSafety'
+import type { SiteSafetyPdfRow, SiteSafetySystems } from './siteSafety'
 
 // ─── Sites ───────────────────────────────────────────────
 
@@ -86,6 +88,48 @@ export async function updateSite(
   if (error) throw error
   if (input.dossier_number?.trim()) await applySiteDossierToVisits(id, input.dossier_number).catch(() => {})
   return data as Site
+}
+
+/** Moyens de secours du site (qui entretient chaque famille). Marche hors ligne : l'écriture part dans la file d'attente. */
+export async function updateSiteSafetySystems(siteId: string, systems: SiteSafetySystems): Promise<void> {
+  const { error } = await supabase.from('sites').update({ safety_systems: systems }).eq('id', siteId)
+  if (error) throw error
+}
+
+/** Lignes « Moyens de secours du site » du rapport PDF (vide si rien n'est renseigné ou en cas d'erreur) */
+export async function loadSiteSafetyPdfRows(siteId: string | null | undefined): Promise<SiteSafetyPdfRow[]> {
+  if (!siteId) return []
+  try {
+    const site = await getSite(siteId)
+    return siteSafetyPdfRows(site?.safety_systems)
+  } catch {
+    return []
+  }
+}
+
+/** Sites qui ont des moyens de secours renseignés (pistes de devis), avec le nom du client */
+export async function listSitesWithSafetySystems(): Promise<Array<Site & { client_name: string | null }>> {
+  const sites: Site[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from('sites')
+      .select('*')
+      .neq('safety_systems', '{}')
+      .order('name', { ascending: true })
+      .range(from, from + 999)
+    if (error) throw error
+    const rows = (data ?? []) as Site[]
+    sites.push(...rows)
+    if (rows.length < 1000) break
+  }
+  const clientIds = Array.from(new Set(sites.map((s) => s.client_id)))
+  const names = new Map<string, string>()
+  for (let i = 0; i < clientIds.length; i += 200) {
+    const { data, error } = await supabase.from('clients').select('id, name').in('id', clientIds.slice(i, i + 200))
+    if (error) throw error
+    for (const c of (data ?? []) as Array<{ id: string; name: string }>) names.set(c.id, c.name)
+  }
+  return sites.map((s) => ({ ...s, client_name: names.get(s.client_id) ?? null }))
 }
 
 /** N° de dossier d'une intervention, celui de son année (null si elle n'en a pas) */

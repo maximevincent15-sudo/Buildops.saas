@@ -6,6 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '../features/auth/store'
 import { listQuotes } from '../features/devis/api'
 import { QuoteModal } from '../features/devis/components/QuoteModal'
+import { SalesLeadsCard } from '../features/devis/components/SalesLeadsCard'
 import type { UpsertQuoteInput } from '../features/devis/schemas'
 import {
   QUOTE_STATUS_BADGE,
@@ -47,6 +48,8 @@ export function DevisPage() {
   const [editingId, setEditingId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('open'))
   // Copie d'un devis : création pré-remplie
   const [duplicate, setDuplicate] = useState<{ seed: Partial<UpsertQuoteInput>; from: string } | null>(null)
+  // Piste de devis (moyens de secours d'un site) : création pré-remplie
+  const [leadPrefill, setLeadPrefill] = useState<{ seed: Partial<UpsertQuoteInput>; notice: string } | null>(null)
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Paramètre ?open= consommé : retiré pour ne pas rouvrir au rechargement
@@ -105,13 +108,22 @@ export function DevisPage() {
 
   function openCreate() {
     setDuplicate(null)
+    setLeadPrefill(null)
     setEditingId(null)
     setModalOpen(true)
   }
 
   function openEdit(id: string) {
     setDuplicate(null)
+    setLeadPrefill(null)
     setEditingId(id)
+    setModalOpen(true)
+  }
+
+  function openFromLead(seed: Partial<UpsertQuoteInput>, notice: string) {
+    setDuplicate(null)
+    setLeadPrefill({ seed, notice })
+    setEditingId(null)
     setModalOpen(true)
   }
 
@@ -173,6 +185,9 @@ export function DevisPage() {
           <div className="kpi-sub">{counts.accepted} devis</div>
         </div>
       </div>
+
+      {/* Pistes de devis (moyens de secours des sites) */}
+      <SalesLeadsCard quotes={quotes} onCreateQuote={openFromLead} onOpenQuote={openEdit} />
 
       {/* Onglets */}
       <div style={{ display: 'flex', gap: '.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
@@ -274,9 +289,10 @@ export function DevisPage() {
         onClose={() => setModalOpen(false)}
         onSaved={() => void load()}
         quoteId={editingId}
-        seed={duplicate?.seed}
-        notice={duplicate ? `Copie du devis ${duplicate.from} : vérifiez le client et les quantités, puis créez le devis. Il aura un nouveau numéro.` : undefined}
+        seed={duplicate?.seed ?? leadPrefill?.seed}
+        notice={duplicate ? `Copie du devis ${duplicate.from} : vérifiez le client et les quantités, puis créez le devis. Il aura un nouveau numéro.` : leadPrefill?.notice}
         onDuplicate={(seed, from) => {
+          setLeadPrefill(null)
           setDuplicate({ seed, from })
           setEditingId(null)
         }}

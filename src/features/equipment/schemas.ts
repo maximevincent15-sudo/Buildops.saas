@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { SiteSafetySystems } from './siteSafety'
 
 // ─── Constantes ──────────────────────────────────────────
 
@@ -104,6 +105,8 @@ export type Site = {
   created_by: string | null
   /** Token unique pour l'URL publique /registre/:token (Slice H). */
   public_token: string | null
+  /** Moyens de secours du site : qui entretient chaque famille (voir siteSafety.ts) */
+  safety_systems?: SiteSafetySystems | null
 }
 
 // ─── Zones ───────────────────────────────────────────────

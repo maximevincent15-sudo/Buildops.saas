@@ -2,7 +2,7 @@ import { normalizeIntervention, INTERVENTION_TYPE_LABELS } from '../../planning/
 import type { Intervention } from '../../planning/schemas'
 import { listAnomaliesForIntervention } from '../../anomalies/api'
 import { getClientNumber } from '../../clients/api'
-import { listEquipmentUnitsByIds, listZones } from '../../equipment/api'
+import { listEquipmentUnitsByIds, listZones, loadSiteSafetyPdfRows } from '../../equipment/api'
 import { buildUnitEntriesForIntervention } from '../../equipment/reportHelpers'
 import { EQUIPMENT_FAMILY_LABELS } from '../../equipment/schemas'
 import { unitRepere } from '../../equipment/identification'
@@ -104,6 +104,7 @@ export async function generateReportPdfForIntervention(
     dossierNumber,
     nextInterventionDate: await loadNextVisitDate(intervention).catch(() => null),
     interventionType: intervention.intervention_type ? INTERVENTION_TYPE_LABELS[intervention.intervention_type] : null,
+    siteSafety: await loadSiteSafetyPdfRows(intervention.site_id),
   }
   // Modèle choisi dans Paramètres : compte rendu classique ou rapport Firovia
   const element = settings?.report_template === 'classic'

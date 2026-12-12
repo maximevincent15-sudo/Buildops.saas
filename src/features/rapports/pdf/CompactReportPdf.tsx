@@ -6,6 +6,7 @@ import { ANOMALY_ACTION_LABELS, ANOMALY_PRIORITY_LABELS } from '../../anomalies/
 import { formatEquipmentTypes } from '../../../shared/constants/interventions'
 import { technicianLabel } from '../../planning/schemas'
 import { EQUIPMENT_FAMILIES } from '../../equipment/schemas'
+import { SITE_SAFETY_PDF_NOTE, SITE_SAFETY_PDF_TITLE } from '../../equipment/siteSafety'
 import { PdfLogo } from '../../parametres/pdf/PdfLogo'
 import { RECOMMENDED_ACTION_LABEL } from '../schemas'
 import type { ChecklistResponse } from '../schemas'
@@ -93,7 +94,7 @@ export function CompactReportPdf(props: ReportPdfProps) {
 
 function CompactContent({
   intervention, report, sections, organizationName, unitEntries = [], settings, anomalyEntries = [],
-  previousAnomalyEntries = [], interventionType, nextInterventionDate, clientNumber, dossierNumber, clientInfo, fullPhotos,
+  previousAnomalyEntries = [], interventionType, nextInterventionDate, clientNumber, dossierNumber, clientInfo, fullPhotos, siteSafety = [],
 }: ReportPdfProps) {
   // Points NOK de la checklist du site
   const siteNok: Array<{ section: string; r: ChecklistResponse; label: string }> = []
@@ -348,6 +349,24 @@ function CompactContent({
               <Text style={{ fontSize: 8.5, lineHeight: 1.4, marginTop: 3 }}>
                 <Text style={{ fontFamily: 'Helvetica-Bold' }}>Conclusion : </Text>{report.conclusion}
               </Text>
+            )}
+          </View>
+        )}
+
+        {/* Moyens de secours du site : qui entretient chaque famille */}
+        {siteSafety.length > 0 && (
+          <View style={{ marginTop: 12 }} wrap={false}>
+            <Text style={s.h2}>{SITE_SAFETY_PDF_TITLE}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
+              {siteSafety.map((r) => (
+                <View key={r.label} style={{ borderWidth: 0.5, borderStyle: 'solid', borderColor: r.status === 'aucun' ? c.org : c.border, borderRadius: 4, paddingVertical: 4, paddingHorizontal: 7, backgroundColor: r.status === 'aucun' ? c.orgLt : '#FFFFFF' }}>
+                  <Text style={{ fontSize: 8, fontFamily: 'Helvetica-Bold' }}>{r.label}</Text>
+                  <Text style={{ fontSize: 7.5, color: r.status === 'aucun' ? c.org : c.ink2, marginTop: 1 }}>{r.text}</Text>
+                </View>
+              ))}
+            </View>
+            {siteSafety.some((r) => r.status === 'aucun') && (
+              <Text style={[s.small, { marginTop: 4, color: c.ink2 }]}>{SITE_SAFETY_PDF_NOTE}</Text>
             )}
           </View>
         )}
