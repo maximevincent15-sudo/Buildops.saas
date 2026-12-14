@@ -129,6 +129,56 @@ export function pdfImageSrc(url: string): string | (() => Promise<string>) {
   return isPrivateFile(url) ? () => openableUrl(url).catch(() => url) : url
 }
 
+/** Photos d'un rapport PDF : même taille qu'une photo prise dans l'app */
+const PDF_PHOTO_MAX_DIM = 1600
+const PDF_PHOTO_QUALITY = 0.8
+/** En dessous de ce poids, la photo entre telle quelle (déjà réduite à l'envoi) */
+const PDF_PHOTO_LIGHT_BYTES = 700_000
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+}
+
+/**
+ * Photo d'un rapport PDF. Une photo jointe telle quelle (document de dossier,
+ * 5 à 10 Mo) ferait un PDF énorme : au-delà de 700 Ko, elle est réduite en
+ * JPEG avant d'entrer dans le fichier. En cas d'échec, l'image d'origine.
+ */
+export function pdfPhotoSrc(url: string): string | (() => Promise<string>) {
+  return async () => {
+    const src = isPrivateFile(url) ? await openableUrl(url).catch(() => url) : url
+    try {
+      const res = await fetch(src)
+      if (!res.ok) return src
+      const blob = await res.blob()
+      if (blob.size <= PDF_PHOTO_LIGHT_BYTES) return await blobToDataUrl(blob)
+      const bitmap = await createImageBitmap(blob)
+      const scale = Math.min(1, PDF_PHOTO_MAX_DIM / Math.max(bitmap.width, bitmap.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        bitmap.close()
+        return src
+      }
+      // Fond blanc : une capture PNG transparente ne doit pas virer au noir en JPEG
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      bitmap.close()
+      return canvas.toDataURL('image/jpeg', PDF_PHOTO_QUALITY)
+    } catch {
+      return src
+    }
+  }
+}
+
 /**
  * Plusieurs liens d'un coup (ZIP, export) ; un fichier introuvable garde son
  * adresse. ttlSeconds : durée de validité (par défaut une heure ; un export

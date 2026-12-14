@@ -1,5 +1,5 @@
 import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
-import { pdfImageSrc } from '../../../shared/lib/privateFiles'
+import { pdfPhotoSrc } from '../../../shared/lib/privateFiles'
 import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { ANOMALY_ACTION_LABELS, ANOMALY_PRIORITY_LABELS } from '../../anomalies/schemas'
@@ -488,7 +488,7 @@ function CompactContent({
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
                   {g.photos.map((p) => (
                     <View key={p.key} style={{ width: '32%' }} wrap={false}>
-                      <Image src={pdfImageSrc(p.url)} style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 3 }} />
+                      <Image src={pdfPhotoSrc(p.url)} style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 3 }} />
                     </View>
                   ))}
                 </View>
